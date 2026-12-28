@@ -35,7 +35,7 @@
   ];
   const RE_LETRA = /[\p{L}_]/u;
   const RE_ALNUM = /[\p{L}\p{N}_]/u;
-  const RE_NUMERO = /^\d+(?:\.\d+)?/;
+  const RE_NUMERO = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
   const ESCAPES = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\', '{': '{', '}': '}' };
 
   function lexear(codigo) {

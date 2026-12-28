@@ -499,5 +499,10 @@ probar('errores de intentar / atrapa / error()', () => {
   deberiaFallar('intentar { haz a = 1 } atrapa e { }\nmuestra(a)', 'No existe la variable "a"', 2);
 });
 
+probar('números: notación científica', () => {
+  const { io } = ejecutar('muestra(1e3, 2.5e-2, 1E2, 3e0, 1.5e+2, -2e3)');
+  igual(io.salida, ['1000 0.025 100 3 150 -2000']);
+});
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;
