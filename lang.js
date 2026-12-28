@@ -697,7 +697,8 @@
       this.pasos = 0; this.profundidad = 0; this.bucle = 0;
       this.actualizarMedidas();
       try {
-        for (const s of ast.cuerpo) this.ejecutarSentencia(s, this.global);
+        this.declararFunciones(ast.cuerpo, this.global);
+        for (const s of ast.cuerpo) { if (s.tipo !== 'funcion') this.ejecutarSentencia(s, this.global); }
       } catch (e) {
         if (e instanceof SenalDevolver) throw new ErrorChispa('"devuelve" solo funciona dentro de una función', this.linea);
         if (e instanceof SenalRomper) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', this.linea);
@@ -708,7 +709,15 @@
     }
 
     ejecutarBloque(lista, env) {
-      for (const s of lista) this.ejecutarSentencia(s, env);
+      this.declararFunciones(lista, env);
+      for (const s of lista) { if (s.tipo !== 'funcion') this.ejecutarSentencia(s, env); }
+    }
+
+    /* Las funciones declaradas con nombre se definen al entrar en el bloque. */
+    declararFunciones(lista, env) {
+      for (const s of lista) {
+        if (s.tipo === 'funcion') env.definir(s.nombre, new Funcion(s.nombre, s.params, s.cuerpo, env), true, s.linea);
+      }
     }
 
     /* Ejecuta un bucle: `total` vueltas, con la variable del bucle fija en cada una. */
@@ -1284,7 +1293,8 @@
 
     function preDeclarar(lista, ambito) {
       for (const s of lista) {
-        if (s.tipo === 'decl' || s.tipo === 'funcion') ambito.declarados.add(s.nombre);
+        if (s.tipo === 'decl') ambito.declarados.add(s.nombre);
+        else if (s.tipo === 'funcion') definirEnAmbito(s.nombre, true, s.linea, ambito);
       }
     }
 
@@ -1391,7 +1401,6 @@
           bloqueBucle(s.cuerpo, ambito, s.nombre);
           return;
         case 'funcion':
-          definirEnAmbito(s.nombre, true, s.linea, ambito);
           revisarFuncion(s.params, s.cuerpo, ambito, s.linea);
           return;
         case 'devuelve':

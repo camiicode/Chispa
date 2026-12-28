@@ -501,6 +501,31 @@ probar('errores de intentar / atrapa / error()', () => {
   deberiaFallar('intentar { haz a = 1 } atrapa e { }\nmuestra(a)', 'No existe la variable "a"', 2);
 });
 
+probar('las funciones declaradas se conocen en todo el bloque', () => {
+  const { io } = ejecutar([
+    'muestra(par(10), impar(7))',
+    'muestra(siguiente())',
+    'funcion par(n) {',
+    '  si n == 0 { devuelve verdad }',
+    '  devuelve impar(n - 1)',
+    '}',
+    'funcion impar(n) {',
+    '  si n == 0 { devuelve mentira }',
+    '  devuelve par(n - 1)',
+    '}',
+    'funcion siguiente() { devuelve 42 }',
+  ].join('\n'));
+  igual(io.salida, ['verdad verdad', '42']);
+  const dentro = ejecutar('funcion exterior() {\n  devuelve interior()\n  funcion interior() { devuelve "dentro" }\n}\nmuestra(exterior())');
+  igual(dentro.io.salida, ['dentro']);
+});
+
+probar('errores de funciones declaradas', () => {
+  deberiaFallar('funcion f() { devuelve 1 }\nfuncion f() { devuelve 2 }', 'es fijo', 2);
+  deberiaFallar('haz f = 1\nfuncion f() { devuelve 2 }', 'es fijo', 1);
+  deberiaFallar('haz f = 1\nf = 2\nfuncion f() { devuelve 2 }', 'es fijo', 1);
+});
+
 probar('texto exige sus cinco argumentos', () => {
   deberiaFallar('texto("hola", 5, 20, "#fff")', 'espera 5 argumentos y recibió 4', 1);
   deberiaFallar('texto("hola", 5, 20, 0, "#fff")', 'mayor que cero', 1);
@@ -537,6 +562,9 @@ probar('verificador estático: detecta errores sin ejecutar', () => {
   igual(lineas('haz d = diccionario()\nd["a"] = 1\npara k en d { muestra(k) }'), []);
   igual(lineas('haz a = 1\na(2)'), []);
   igual(lineas('muestra(raiz(4), pi, ancho, tau, alto)'), []);
+  igual(lineas('muestra(f())\nfuncion f() { devuelve 1 }'), []);
+  igual(lineas('funcion f() { devuelve 1 }\nfuncion f() { devuelve 2 }'), ['2:"f" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('haz f = 1\nfuncion f() { devuelve 2 }'), ['1:"f" es fijo: no lo puedo definir otra vez']);
   igual(lineas('error("x")'), []);
   igual(lineas('funcion f() {\n  haz z = 1\n}\nmuestra(z)'), ['4:No existe la variable "z"']);
   igual(lineas('haz l = [1, 2]\nl[0] += 1\nl[9] = 1'), []);
