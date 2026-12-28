@@ -448,5 +448,56 @@ probar('errores de para ... en', () => {
   deberiaFallar('para x en [1, 2] { rompe }\nmuestra(x)', 'No existe la variable "x"', 2);
 });
 
+probar('intentar, atrapa y error()', () => {
+  const { io } = ejecutar([
+    'intentar {',
+    '  haz x = 1 / 0',
+    '} atrapa e {',
+    '  muestra("atrapé:", e["mensaje"], e["linea"] == 2)',
+    '}',
+    'haz r = 0',
+    'intentar { r = 10 } atrapa { r = -1 }',
+    'muestra(r)',
+    'funcion dividir(a, b) {',
+    '  si b == 0 { error("no puedo dividir entre cero") }',
+    '  devuelve a / b',
+    '}',
+    'muestra(dividir(10, 2))',
+    'intentar { dividir(1, 0) } atrapa e { muestra(e["mensaje"], tipo(e)) }',
+    'funcion f() {',
+    '  intentar { devuelve 7 } atrapa e { devuelve 0 }',
+    '}',
+    'muestra(f())',
+    'haz n = 0',
+    'para i en 0..5 {',
+    '  intentar { si i == 2 { rompe } n += 1 } atrapa e { n += 100 }',
+    '}',
+    'muestra(n)',
+    'intentar {',
+    '  intentar { error("interior") } atrapa e { error("exterior: " + e["mensaje"]) }',
+    '} atrapa e {',
+    '  muestra(e["mensaje"])',
+    '}',
+  ].join('\n'));
+  igual(io.salida, [
+    'atrapé: No puedo dividir entre cero verdad',
+    '10',
+    '5',
+    'no puedo dividir entre cero diccionario',
+    '7',
+    '2',
+    'exterior: interior',
+  ]);
+});
+
+probar('errores de intentar / atrapa / error()', () => {
+  deberiaFallar('error("boom")', 'boom', 1);
+  deberiaFallar('error()', 'espera 1 argumento y recibió 0', 1);
+  deberiaFallar('error(5)', 'debe ser un texto', 1);
+  deberiaFallar('intentar { error("x") } atrapa e { e = 1 }', 'es fijo', 1);
+  deberiaFallar('intentar { error("x") }', 'va "atrapa"', 1);
+  deberiaFallar('intentar { haz a = 1 } atrapa e { }\nmuestra(a)', 'No existe la variable "a"', 2);
+});
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;

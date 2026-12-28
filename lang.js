@@ -23,10 +23,12 @@
   }
 
   /* ============ 1. ANALIZADOR LÉXICO ============ */
-  const PALABRAS = new Set([
+  const PALABRAS_CLAVE = [
     'haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en',
-    'funcion', 'devuelve', 'rompe', 'sigue', 'y', 'o', 'no', 'verdad', 'mentira', 'nada',
-  ]);
+    'funcion', 'devuelve', 'rompe', 'sigue', 'intentar', 'atrapa', 'y', 'o', 'no',
+  ];
+  const LITERALES = ['verdad', 'mentira', 'nada'];
+  const PALABRAS = new Set(PALABRAS_CLAVE.concat(LITERALES));
   const OPERADORES = [
     '**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..',
     '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ',',
@@ -229,6 +231,15 @@
           }
           case 'rompe': this.avanzar(); return { tipo: 'rompe', linea: t.linea };
           case 'sigue': this.avanzar(); return { tipo: 'sigue', linea: t.linea };
+          case 'intentar': {
+            this.avanzar();
+            const cuerpo = this.bloque();
+            this.exigir('kw', 'atrapa', 'Después del bloque de "intentar" va "atrapa" (ejemplo: intentar { … } atrapa e { … })');
+            let nombre = null;
+            if (this.es('id')) nombre = this.avanzar().valor;
+            const atrapar = this.bloque();
+            return { tipo: 'intentar', cuerpo, nombre, atrapar, linea: t.linea };
+          }
         }
       }
       const expr = this.expresion();
@@ -772,6 +783,20 @@
         case 'sigue':
           if (this.bucle === 0) throw new ErrorChispa('"sigue" solo funciona dentro de un bucle', s.linea);
           throw new SenalSeguir();
+        case 'intentar': {
+          try {
+            this.ejecutarBloque(s.cuerpo, new Entorno(env));
+          } catch (e) {
+            if (!(e instanceof ErrorChispa)) throw e;
+            const datos = new Map();
+            datos.set('mensaje', e.message);
+            datos.set('linea', e.linea);
+            const dentro = new Entorno(env);
+            if (s.nombre) dentro.definir(s.nombre, datos, true, s.linea);
+            this.ejecutarBloque(s.atrapar, dentro);
+          }
+          return;
+        }
         case 'asigna':
           this.ejecutarAsignacion(s, env);
           return;
@@ -933,6 +958,10 @@
       /* salida */
       yo.nativo('muestra', (args) => {
         yo.io.imprimir(args.map((a) => aTexto(a)).join(' '));
+      });
+      yo.nativo('error', (a, _i, l) => {
+        revisarArgs('error', a, 1, 1, l);
+        throw new ErrorChispa(cad('error', a, 0, l), l);
       });
 
       /* matemáticas */
