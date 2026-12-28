@@ -132,6 +132,22 @@ probar('mientras, repite, para, rompe y sigue', () => {
   igual(io.salida, ['1', '2', '4', '5', 'r0', 'r1', 'r2', 'sin nombre', 'sin nombre', '[0, 3, 6]']);
 });
 
+probar('un "si" al inicio de línea no se confunde con el "si" al final', () => {
+  const { io } = ejecutar([
+    'haz t = 10',
+    'fondo("#05060f")',
+    'si t > 5 {',
+    '  muestra("grande")',
+    '}',
+    'muestra("filtrado") si t > 5',
+    'muestra("no sale") si t < 5',
+    'fondo("#000")',
+    'si t < 5 { muestra("pequeño") } sino { muestra("otra vez grande") }',
+  ].join('\n'));
+  igual(io.salida, ['grande', 'filtrado', 'otra vez grande']);
+  deberiaFallar('fondo("#000") si verdad {', 'No entiendo', 1);
+});
+
 probar('funciones, recursión y argumentos', () => {
   const { io } = ejecutar([
     'funcion fib(n) {',

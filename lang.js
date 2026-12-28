@@ -262,7 +262,9 @@
         return { tipo: 'asigna', objetivo: expr, op, valor, linea: expr.linea };
       }
       let sentencia = { tipo: 'expresion', expr, linea: expr.linea };
-      if (this.esKw('si')) {
+      /* El "si" al final solo cuenta si está en la misma línea que la expresión;
+         un "si" al principio de una línea es siempre una sentencia "si". */
+      if (this.esKw('si') && this.ts[this.p - 1].linea === this.actual().linea) {
         this.avanzar();
         const cond = this.expresion();
         sentencia = { tipo: 'si', cond, entonces: [sentencia], sino: [], linea: expr.linea };
