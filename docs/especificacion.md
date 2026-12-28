@@ -1,0 +1,377 @@
+# Especificación del lenguaje Chispa — versión 1.1.0
+
+Documento normativo. Define la sintaxis, las reglas estáticas y la semántica de Chispa 1.1.0. La implementación de referencia es `lang.js`; cualquier otra implementación (el IDE, la CLI, integraciones) debe coincidir con lo que aquí se describe.
+
+Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **puede** (permitido u opcional).
+
+## 1. Alcance y versionado
+
+- Esta especificación cubre el lenguaje y su biblioteca estándar.
+- Chispa usa versionado semántico `MAYOR.MENOR.PARCHE`:
+  - `PARCHE`: corrige comportamiento defectuoso sin cambiar programas válidos.
+  - `MENOR`: añade funciones o sintaxis compatible con los programas existentes.
+  - `MAYOR`: cambia o retira comportamiento; los programas antiguos pueden dejar de funcionar.
+- Los hitos de desarrollo siguen `MILESTONE-X.Y.Z` e `HOTFIX-X.Y.Z` (ver `ROADMAP.md`).
+- Versión actual: **1.1.0**.
+
+## 2. Modelo de ejecución
+
+1. El código fuente (texto) se convierte en tokens (**análisis léxico**).
+2. Los tokens se convierten en un árbol de sintaxis (**análisis sintáctico**). El primer error de sintaxis detiene el proceso.
+3. Opcionalmente, el árbol se revisa con el **verificador estático** (§9), que devuelve una lista de problemas sin ejecutar nada.
+4. El **intérprete** recorre el árbol y ejecuta las sentencias en orden, de arriba abajo.
+
+- El programa de nivel superior es una secuencia de sentencias que se ejecuta en el **ámbito global**. El ámbito global contiene, como fijas, todas las funciones nativas y las constantes `pi`, `tau`, `ancho` y `alto`.
+- Las **funciones declaradas con nombre** (`funcion nombre(...) { … }`) se definen al entrar en su bloque, antes de ejecutar cualquier otra sentencia del bloque (véase §7.4).
+- Chispa es de **tipado dinámico**: los tipos se comprueban en cada operación, no antes de ejecutar.
+- Cualquier error de ejecución lanza un `ErrorChispa` con un mensaje y una línea. Si nadie lo atrapa con `intentar`/`atrapa`, el programa se detiene.
+- Límites que toda implementación **debe** aplicar (configurables):
+  - Pasos de ejecución: 2 000 000 por programa; el IDE usa 2 500 000 por cuadro de animación.
+  - Llamadas anidadas: 1200.
+
+## 3. Léxico
+
+### 3.1 Espacios y comentarios
+
+- Espacios en blanco: espacio (U+0020), tabulador, retorno de carro y salto de línea. Se ignoran, salvo para contar líneas.
+- Cada salto de línea incrementa el contador de líneas (también dentro de textos multilínea y de interpolaciones).
+- `#` inicia un comentario que llega hasta el final de la línea. Dentro de un texto, `#` es un carácter normal.
+- Las sentencias no necesitan separador: la gramática las delimita.
+
+### 3.2 Identificadores
+
+- Un identificador empieza por una letra Unicode (`\p{L}`) o `_` y continúa con letras, dígitos Unicode (`\p{N}`) o `_`.
+- No puede ser una palabra clave ni un literal reservado.
+- Ejemplos válidos: `edad`, `año`, `canción`, `_privado`, `dato2`. No válidos: `2dato`, `y`, `si`, `verdad`.
+
+### 3.3 Palabras clave y literales
+
+- **Palabras clave** (19): `haz`, `fijo`, `si`, `sino`, `mientras`, `repite`, `veces`, `como`, `para`, `en`, `funcion`, `devuelve`, `rompe`, `sigue`, `intentar`, `atrapa`, `y`, `o`, `no`.
+- **Literales reservados** (3): `verdad`, `mentira`, `nada`.
+
+La lista canónica está en `Chispa.PALABRAS_CLAVE` y `Chispa.LITERALES`.
+
+### 3.4 Números
+
+- Forma: `\d+(\.\d+)?([eE][+-]?\d+)?`.
+  - Parte entera obligatoria: `.5` no es un número válido.
+  - Parte decimal opcional; si hay punto, debe haber al menos un dígito después.
+  - Exponente opcional: `1e3`, `2.5e-2`, `1E+2`.
+- No hay enteros separados de decimales, ni hexadecimales, ni separadores de miles (`1_000` es inválido).
+- El valor es el número de coma flotante binaria de 64 bits (IEEE 754) más cercano.
+
+### 3.5 Textos
+
+- Se escriben entre comillas dobles `"…"` y pueden contener saltos de línea.
+- **Escapes**: `\n` (salto de línea), `\t` (tabulador), `\r` (retorno), `\"` (comilla), `\\` (barra invertida), `\{` y `\}` (llaves literales). Cualquier otro `\x` es un error léxico: `Escape desconocido "\\x"`.
+- Un texto sin cerrar produce el error `Falta cerrar el texto con "` en la línea donde abrió.
+- **Interpolación**: un `{` dentro del texto abre una expresión que termina en su `}` correspondiente (las llaves internas se equilibran). Dentro de la expresión se pueden usar textos con comillas. La expresión no puede estar vacía.
+  - Error si falta la llave de cierre: `Falta cerrar "}" dentro del texto`.
+  - Error si la expresión está vacía: `Las llaves {} dentro de un texto necesitan una expresión adentro`.
+  - Los errores dentro de la expresión se informan como `Dentro de {…}: <mensaje>` en la línea del `{`.
+  - El resultado de cada expresión se convierte a texto y se concatena (misma regla que el operador interno `++`, §6.2).
+- Un `}` suelto fuera de una interpolación es un carácter literal.
+- Un texto con interpolación no es un único valor: es una concatenación de sus trozos.
+
+### 3.6 Operadores y puntuación
+
+Reconocidos por coincidencia más larga:
+
+| Categoría | Tokens |
+|---|---|
+| Operadores de dos o tres caracteres | `**` `==` `!=` `<=` `>=` `+=` `-=` `*=` `/=` `%=` `..` |
+| Operadores de un carácter | `+` `-` `*` `/` `%` `<` `>` `=` |
+| Puntuación | `(` `)` `{` `}` `[` `]` `,` |
+
+Cualquier otro símbolo (por ejemplo `!`, `@`, `;`, `.` suelto) produce `No reconozco el símbolo "x"`. El punto solo aparece en números y en `..`.
+
+## 4. Gramática
+
+Gramática EBNF del lenguaje (ε = vacío; `{ x }` = cero o más; `[ x ]` = opcional):
+
+```ebnf
+programa        = { sentencia } ;
+
+bloque          = "{" { sentencia } "}" ;
+
+sentencia       = "haz" id "=" expresion
+                | "fijo" id "=" expresion
+                | "si" expresion bloque [ "sino" ( bloque | sentencia_si ) ]
+                | "mientras" expresion bloque
+                | "repite" expresion "veces" [ "como" id ] bloque
+                | "para" id "en" expresion [ ".." expresion ] bloque
+                | "funcion" id parametros bloque
+                | "devuelve" [ expresion ]
+                | "rompe"
+                | "sigue"
+                | "intentar" bloque "atrapa" [ id ] bloque
+                | asignacion
+                | expresion [ "si" expresion ] ;
+
+sentencia_si    = "si" expresion bloque [ "sino" ( bloque | sentencia_si ) ] ;
+
+asignacion      = ( id | postfijo "[" expresion "]" ) op_asignacion expresion ;
+op_asignacion   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+
+parametros      = "(" [ id { "," id } ] ")" ;
+
+expresion       = exp_o ;
+exp_o           = exp_y { "o" exp_y } ;
+exp_y           = exp_no { "y" exp_no } ;
+exp_no          = "no" exp_no | exp_igualdad ;
+exp_igualdad    = exp_comparacion { ( "==" | "!=" ) exp_comparacion } ;
+exp_comparacion = exp_suma { ( "<" | ">" | "<=" | ">=" ) exp_suma } ;
+exp_suma        = exp_producto { ( "+" | "-" ) exp_producto } ;
+exp_producto    = exp_unario { ( "*" | "/" | "%" ) exp_unario } ;
+exp_unario      = "-" exp_unario | exp_potencia ;
+exp_potencia    = postfijo [ "**" exp_unario ] ;
+postfijo        = primario { "(" [ argumentos ] ")" | "[" expresion "]" } ;
+primario        = numero | texto | "verdad" | "mentira" | "nada" | id
+                | lista | "(" expresion ")" | funcion_anonima ;
+funcion_anonima = "funcion" parametros bloque ;
+lista           = "[" [ expresion { "," expresion } [ "," ] ] "]" ;
+argumentos      = expresion { "," expresion } ;
+```
+
+Aclaraciones de la gramática:
+
+- **`para`**: tras `en` se analiza una expresión. Si el siguiente token es `..`, hay un rango (`desde..hasta`); si no, se recorre una colección. `..` no es un operador de expresión: solo existe ahí.
+- **`si` al final**: solo se admite después de una sentencia que es una expresión suelta (`muestra("x") si cond`) y solo si el token `si` está en la **misma línea** que el final de la expresión. Un `si` al principio de una línea es siempre una sentencia `si`. No se aplica a asignaciones.
+- **`funcion`**: si va seguido de un identificador es una declaración con nombre; si va seguido de `(` es una expresión de función anónima.
+- **Listas**: se admite coma final `[1, 2,]`. En llamadas y parámetros no.
+- **`argumentos` y `lista`**: vacíos permitidos (`f()`, `[]`).
+
+Precedencia (de mayor a menor): postfijo (llamada, índice) → `**` (derecha) → `-` unario → `* / %` → `+ -` → `< > <= >=` → `== !=` → `no` → `y` → `o`.
+
+## 5. Tipos, valores e igualdad
+
+### 5.1 Tipos
+
+| Tipo (`tipo(x)`) | Valores | Notas |
+|---|---|---|
+| `"número"` | Números IEEE 754 de 64 bits | Sin distinción entero/decimal. |
+| `"texto"` | Cadenas de caracteres Unicode | Inmutables. Índices por punto de código. |
+| `"booleano"` | `verdad`, `mentira` | |
+| `"lista"` | Secuencias ordenadas mutables | Semántica de referencia. |
+| `"diccionario"` | Mapas clave→valor mutables | Claves de texto; orden de inserción. |
+| `"función"` | Funciones de usuario (con cierre) o nativas | Se comparan por identidad. |
+| `"nada"` | `nada` | Ausencia de valor. |
+
+### 5.2 Igualdad (`==`, `!=`)
+
+Dos valores son iguales si:
+
+- Son el mismo valor primitivo (números: igual valor; textos: mismos caracteres; booleanos; `nada`).
+- Son ambos números `NaN` (iguales entre sí, aunque `NaN` no suele poder construirse).
+- Son listas de la misma longitud con elementos iguales (igualdad profunda).
+- Son diccionarios con exactamente las mismas claves y valores iguales (sin importar el orden).
+- Son la misma función (misma referencia).
+
+En cualquier otro caso no son iguales. Valores de tipos distintos nunca son iguales. `!=` es la negación de `==`.
+
+### 5.3 Veracidad
+
+Son **falsos**: `mentira`, `nada`, el número `0` (incluido `-0`) y el texto vacío `""`. Todo lo demás es **verdadero**, incluidas las listas y diccionarios vacíos y cualquier función. Se usa en `si`, `mientras`, `y`, `o`, `no`, `filtra` y `mapea`.
+
+### 5.4 Conversión a texto (`aTexto`)
+
+| Valor | Resultado | Dentro de lista o diccionario |
+|---|---|---|
+| `nada` | `nada` | `nada` |
+| número `NaN` | `NaN` | `NaN` |
+| `Infinity` / `-Infinity` | `infinito` / `-infinito` | igual |
+| número entero | dígitos sin decimales (`42`) | igual |
+| otro número | como mucho 12 cifras significativas (`0.1 + 0.2` → `0.3`) | igual |
+| texto | tal cual | entre comillas JSON (`"hola"`) |
+| booleano | `verdad` / `mentira` | igual |
+| lista | `[a, b, …]` (elementos en modo colección) | igual |
+| diccionario | `{"clave": valor, …}` en orden de inserción (valores en modo colección) | igual |
+| función con nombre | `<función nombre>` | igual |
+| función anónima | `<función anónima>` | igual |
+| función nativa | `<función nombre>` | igual |
+
+## 6. Expresiones
+
+### 6.1 Orden de evaluación
+
+- Operadores binarios: primero el operando izquierdo y luego el derecho, salvo `y` y `o`, que cortocircuitan.
+- Llamadas: se evalúa la función y después los argumentos de izquierda a derecha.
+- Listas: elementos de izquierda a derecha.
+- Las listas y diccionarios son referencias: evaluar una variable que los contiene no los copia.
+
+### 6.2 Operadores
+
+| Operador | Requisitos | Resultado |
+|---|---|---|
+| `++` (interno, interpolación) | cualquiera | `aTexto(izq) + aTexto(der)` |
+| `+` | dos números → suma. Si al menos uno es texto → concatenación `aTexto(a) + aTexto(b)`. Dos listas → lista nueva concatenada. | número, texto o lista |
+| `-` `*` `/` `%` `**` | dos números | número. `/` y `%` con divisor `0` → error `No puedo dividir entre cero`. `%` sigue el signo del dividendo (como en JavaScript). |
+| `==` `!=` | cualquiera | booleano según §5.2 |
+| `<` `>` `<=` `>=` | dos números, o dos textos | booleano. Textos: orden lexicográfico por unidades de código. Mezclar tipos → error `No puedo comparar X con Y`. |
+| `y` | cualquiera | booleano. Evalúa el derecho solo si el izquierdo es verdadero. |
+| `o` | cualquiera | booleano. Evalúa el derecho solo si el izquierdo es falso. |
+| `no` | cualquiera | booleano: niega la veracidad. |
+| `-` unario | número | número negado. Si no es número: `El signo "-" necesita un número, no un X`. |
+| `**` | dos números | potencia; asocia a la derecha. |
+
+Errores con tipos incompatibles: `No puedo sumar X con Y`, `"operador" necesita dos números, no X y Y`.
+
+### 6.3 Índices
+
+`objeto[indice]`:
+
+- **Lista**: `indice` debe ser un número entero (`El índice de una lista debe ser un número entero`). Los negativos cuentan desde el final. Si queda fuera de rango: `Índice i fuera de rango (la lista tiene N elemento(s))`.
+- **Texto**: igual, contando puntos de código; devuelve un texto de un carácter.
+- **Diccionario**: `indice` debe ser texto (`Las claves de un diccionario deben ser texto (recibí X)`). Si la clave no existe: `El diccionario no tiene la clave "k". Usa contiene(diccionario, "k") para comprobarlo`.
+- Otro tipo: `No puedo sacar un índice de un X`.
+
+### 6.4 Llamadas
+
+- La función debe ser de tipo función; si no: `No puedo llamar a un X: no es una función`.
+- Funciones de usuario: el número de argumentos debe ser exactamente el de parámetros (`La función "f" espera N argumentos y recibió M`; anónima: `La función anónima espera …`).
+- Funciones nativas: validan sus propios argumentos (ver [biblioteca.md](biblioteca.md)). Sus errores se informan en la línea de la llamada.
+- Si se supera el límite de llamadas anidadas: `Demasiada recursión: una función se llama sin parar`.
+- Cada llamada crea un ámbito nuevo con los parámetros (modificables) y ejecuta el cuerpo con `bucle` reiniciado a cero (un `rompe` dentro de una función no afecta al bucle que la llamó).
+
+### 6.5 Asignaciones
+
+Destinos válidos: una variable o `coleccion[indice]`.
+
+- **Variable**: se busca el ámbito visible más cercano que la contenga. Si no existe: `No existe la variable "x". Créala primero con "haz x = …"`. Si es fija: `"x" es fijo y no se puede cambiar`.
+- **Lista**: el índice se valida como en §6.3. Se modifica el elemento.
+- **Diccionario**: la clave se valida como en §6.3. Con `=` se crea o actualiza; con `+=`, `-=`, `*=`, `/=`, `%=` la clave debe existir (si no: `El diccionario no tiene la clave "k"`).
+- **Cualquier otro destino**: `Solo puedo cambiar el valor de una variable o de un elemento de lista (por ejemplo: x = 1 o lista[0] = 1)` (en tiempo de análisis).
+- `x op= valor` equivale a `x = x op valor` usando las reglas del operador.
+- Asignar a un texto (`s[0] = "x"`) es un error: `Solo puedo asignar dentro de una lista o un diccionario, no de un texto`.
+
+## 7. Sentencias y ámbitos
+
+### 7.1 Ámbitos
+
+- El cuerpo del programa se ejecuta en el **ámbito global**.
+- Cada bloque `{ … }` de `si`, `mientras`, `repite`, `para`, `intentar`, `atrapa` y `funcion` anónima se ejecuta en un ámbito hijo nuevo.
+- El cuerpo de una función con nombre se ejecuta en el ámbito de la llamada (que ya contiene los parámetros), hijo del ámbito donde se declaró la función.
+- En `repite`, `para` y `paraCada` cada vuelta crea un ámbito hijo nuevo que contiene la variable del bucle (fija); las sentencias del cuerpo se ejecutan directamente en ese ámbito.
+- Las funciones capturan el ámbito donde nacen **por referencia** (cierres): ven las variables declaradas después en ese mismo ámbito.
+
+### 7.2 `haz` y `fijo`
+
+Se evalúa la expresión en el ámbito actual y luego se define el nombre en el ámbito actual:
+
+- Si el ámbito actual ya tiene un nombre **fijo** con ese nombre: error `"x" es fijo: no lo puedo definir otra vez`.
+- En cualquier otro caso, crea o reemplaza el nombre en el ámbito actual con el valor y la condición de fijo o no fijo.
+
+Un `haz` dentro de un bloque interior puede ocultar (sombrear) una variable exterior, aunque sea fija. En el ámbito de nivel superior no se puede redefinir `pi`, `tau`, `ancho`, `alto` ni una función nativa, porque ya son fijas ahí.
+
+### 7.3 `si` / `sino`
+
+Evalúa la condición (veracidad). Ejecuta el bloque `si` o, si es falso, el `sino` (que puede ser otro `si` encadenado). Cada rama se ejecuta en un ámbito hijo. La forma `expresión si condición` evalúa la expresión solo si la condición es verdadera.
+
+### 7.4 `funcion` con nombre (elevación)
+
+- Al entrar en un bloque (programa, cuerpo de función, rama, bucle…), **antes** de ejecutar sus sentencias, se definen como fijas todas las funciones con nombre que aparecen directamente en ese bloque, en orden de aparición.
+- Si dos funciones del mismo bloque comparten nombre, la segunda produce `"x" es fijo: no lo puedo definir otra vez` en su línea.
+- Consecuencia: una función se puede llamar antes de su línea; una función declarada es fija y no se puede redefinir con `haz`/`fijo` en el mismo bloque (sí ocultar en un bloque interior).
+- La función captura el ámbito del bloque por referencia.
+
+### 7.5 `devuelve`, `rompe`, `sigue`
+
+- `devuelve expr` termina la llamada y devuelve el valor; sin expresión devuelve `nada`. Fuera de una función: `"devuelve" solo funciona dentro de una función`.
+- `rompe` termina la vuelta actual del bucle y sale de él. `sigue` pasa a la siguiente vuelta. Solo válidos dentro de un bucle de la misma llamada; si no: `"rompe" solo funciona dentro de un bucle` / `"sigue" solo funciona dentro de un bucle`.
+- Estas tres sentencias **no** son capturadas por `intentar`: atraviesan cualquier `intentar`/`atrapa` que haya dentro de su función o bucle.
+
+### 7.6 `mientras`
+
+Evalúa la condición antes de cada vuelta; si es verdadera, ejecuta el cuerpo en un ámbito hijo nuevo. `rompe` sale; `sigue` salta a reevaluar la condición.
+
+### 7.7 `repite`
+
+`repite veces veces [como nombre] bloque`
+
+- `veces` debe ser un número finito; si no: `"repite" espera un número entero de veces`.
+- Se ejecuta `floor(veces)` vueltas; si es `<= 0`, ninguna.
+- La variable del bucle (si existe) toma los valores `0, 1, …, total - 1` y es fija en cada vuelta.
+
+### 7.8 `para` con rango
+
+`para nombre en desde..hasta bloque`
+
+- `desde` y `hasta` deben ser números; si no: `"para" espera dos números en el rango (ejemplo: 0..10)`.
+- La variable toma los enteros `k` con `k = ceil(desde)` mientras `k < hasta`, avanzando de uno en uno. El valor final **no** entra. Si el rango está vacío o invertido, no hay vueltas.
+- La variable es fija en cada vuelta.
+
+### 7.9 `para` con colección
+
+`para nombre en coleccion bloque`
+
+- Si `coleccion` es una lista: se recorre una copia superficial hecha al empezar el bucle (los cambios en la lista original durante el bucle no afectan al recorrido).
+- Si es un texto: se recorren sus puntos de código (cada uno como texto de un carácter).
+- Si es un diccionario: se recorren sus claves (instantánea al empezar), en orden de inserción.
+- Otro tipo: `"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)`.
+- La variable es fija en cada vuelta y cada vuelta tiene su propio ámbito.
+
+### 7.10 `intentar` / `atrapa`
+
+`intentar bloque atrapa [nombre] bloque`
+
+- Ejecuta el primer bloque en un ámbito hijo.
+- Si se lanza un `ErrorChispa` dentro (incluidos `error(...)`, errores del lenguaje y errores de funciones llamadas), se captura: la ejecución continúa en el bloque `atrapa`, en un ámbito hijo nuevo.
+- Si hay `nombre`, se define ahí como **fija** un diccionario con claves `"mensaje"` (texto del error) y `"linea"` (número de línea donde ocurrió; `0` si no se conoce).
+- Los errores lanzados dentro del propio `atrapa` no los captura el mismo `intentar`.
+- `devuelve`, `rompe` y `sigue` no se capturan.
+
+### 7.11 Sentencia de expresión
+
+Evalúa la expresión y descarta el resultado. Con la forma `si` al final, solo la evalúa si la condición es verdadera.
+
+## 8. Errores
+
+- Todo error del lenguaje es un `ErrorChispa` con `mensaje` (texto) y `linea` (entero, `0` si no aplica).
+- Formato para mostrar: `línea N: mensaje` si `N > 0`; solo `mensaje` si es `0`.
+- Los errores de sintaxis y los del verificador se detectan antes de ejecutar.
+- Los errores de ejecución se informan con la línea de la operación que los provocó (no la de la llamada que la invocó).
+- Errores propios de los límites: `El programa dio demasiados pasos. ¿Hay un bucle infinito?` y `Demasiada recursión: una función se llama sin parar`.
+
+## 9. Verificador estático
+
+`verificar(codigo)` analiza el programa sin ejecutarlo y devuelve una lista de `{ linea, mensaje }` ordenada por línea. Si hay un error de sintaxis, devuelve una lista con un único problema.
+
+Comprueba, con seguridad:
+
+1. **Variables inexistentes** en lecturas y en destinos de asignación (incluido el detalle `Créala primero con "haz x = …"`).
+2. **Cambios a fijos**: asignar a un nombre fijo visible y redefinir en el mismo ámbito un nombre fijo (incluidas `pi`, `tau`, `ancho`, `alto`, nativas y funciones declaradas).
+3. **`devuelve`** fuera de una función (las funciones anidadas entran en su propia función).
+4. **`rompe` y `sigue`** fuera de un bucle; una función dentro de un bucle no hereda el bucle.
+5. **Parámetros repetidos** en una función.
+
+No comprueba (y solo se detecta al ejecutar): tipos de operandos, número de argumentos, índices fuera de rango, claves inexistentes, división entre cero, bucles infinitos ni el resultado de `verdad()`/condiciones.
+
+El verificador es **conservador**: puede aceptar programas que fallan al ejecutarse, pero no debe rechazar programas válidos. Las lecturas se resuelven con los nombres declarados en cualquier punto visible del bloque (por eso las referencias hacia adelante entre funciones son válidas).
+
+El IDE y `chispa ejecutar` **deben** ejecutar el verificador antes de interpretar y no ejecutar el programa si hay problemas (`--sin-verificar` lo omite a propósito).
+
+## 10. Biblioteca estándar
+
+- Toda implementación **debe** ofrecer las funciones de `Chispa.NATIVAS` (53) y las constantes de `Chispa.CONSTANTES` (`pi`, `tau`, `ancho`, `alto`).
+- La firma, los argumentos, el resultado y los errores de cada función están en [biblioteca.md](biblioteca.md).
+- Las funciones nativas son fijas en el ámbito global.
+- Convención de errores de argumentos: `"nombre" espera N argumento(s) y recibió M` o `"nombre": el argumento I debe ser un <tipo> (recibió <tipo>)`.
+- Las funciones de dibujo y animación delegan en el objeto `io` que se describe en [api.md](api.md).
+
+## 11. Compatibilidad
+
+- Un cambio de `PARCHE` no puede cambiar el resultado de un programa que no usaba el comportamiento defectuoso.
+- Un cambio `MENOR` solo puede añadir funciones, palabras clave o sintaxis que antes fueran errores, o relajar restricciones.
+- Un cambio `MAYOR` puede romper compatibilidad y **debe** documentarse en `CHANGELOG.md`.
+- Las funciones nuevas que sustituyan a otras antiguas deben convivir al menos un hito `MENOR` antes de retirarse.
+
+## Apéndice A. Cambios de 1.0.0 a 1.1.0
+
+- **Léxico**: notación científica en números (`1e3`); nuevas palabras clave `intentar` y `atrapa`.
+- **Tipos**: nuevo tipo `diccionario` (claves de texto, orden de inserción).
+- **Sentencias**: `para ... en` sobre listas, textos y diccionarios; `intentar`/`atrapa`; elevación de funciones declaradas al inicio del bloque; el `si` al final solo se reconoce en la misma línea que la expresión.
+- **Operadores**: `==`/`!=` con diccionarios (igualdad profunda).
+- **Biblioteca**: nuevas funciones `error`, `diccionario`, `claves`, `valores`, `contiene`, `busca`, `reemplaza`, `trozo`, `inserta`, `borra`, `invierte`; `quita` acepta diccionarios; `largo`, `tipo`, `contiene` y `ordena` amplían lo que aceptan (`ordena` con comparador).
+- **Correcciones**: `texto` exige ahora sus cinco argumentos (antes aceptaba cuatro y fallaba de forma confusa).
+- **Verificador**: nuevo `Chispa.verificar`; el IDE y la CLI lo usan antes de ejecutar.
+- **Listas públicas**: `Chispa.PALABRAS_CLAVE`, `LITERALES`, `NATIVAS` y `CONSTANTES`.
