@@ -99,7 +99,7 @@ nada es mentira
 el texto 0 es verdad
 ```
 
-Son mentira: `mentira`, `nada`, `0` (y `-0`) y el texto vacío `""`. Todo lo demás es verdad, incluidas las listas y los diccionarios vacíos.
+Son mentira: `mentira`, `nada`, `0` (y `-0`), el número `NaN` y el texto vacío `""`. Todo lo demás es verdad, incluidas las listas y los diccionarios vacíos. `NaN` solo sale de operaciones como `infinito - infinito`; `raiz(-1)` es un error.
 
 ### Convertir a texto
 
@@ -717,6 +717,8 @@ En ese ejemplo, el verificador señala la línea 3: `No existe la variable "prec
 | Números | coma flotante de 64 bits (IEEE 754) |
 
 Si un programa supera los pasos permitidos (por ejemplo, un `mientras verdad` sin salida), se detiene con el error `El programa dio demasiados pasos. ¿Hay un bucle infinito?`.
+
+Chispa puede calcular cualquier cosa que se pueda calcular: tiene estado mutable, `mientras`, listas que crecen y recursión. En abstracto es Turing-completa. Con estos límites, en cambio, todo programa termina. Los detalles formales están en [especificacion.md](especificacion.md).
 
 ## 13. Errores comunes y cómo evitarlos
 

@@ -142,6 +142,8 @@ El dominio personalizado (`lab.camiicode.dev`) vive en la configuración de Page
 
 ## Decisiones de diseño
 
+Los principios del lenguaje y los costes aceptados están en [especificacion.md](especificacion.md) §13. Esta tabla recoge las decisiones de implementación.
+
 | Decisión | Alternativa descartada | Motivo |
 |---|---|---|
 | Núcleo de un solo archivo `lang.js`, script clásico UMD | Módulos ES o varios archivos con empaquetador | Funciona desde `file://` sin servidor ni compilación, y en Node con `require`. Un solo archivo para incrustar. |
