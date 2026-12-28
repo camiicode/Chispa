@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico. Los hitos siguen la numeración de `camiicode/camiicoderules`.
 
+## [No publicado]
+
+### Cambiado
+
+- **Sitio web**: el sitio de GitHub Pages pasa a Astro + Starlight (`web/`). Portada promocional con ejemplos, características, inicio rápido y tarjetas de la documentación; documentación en `/docs/` con búsqueda, navegación lateral y tema claro/oscuro; IDE en `/ide/`.
+- La documentación y el IDE se sincronizan al construir (`web/scripts/sincronizar.cjs`). Astro y Starlight son dependencias de desarrollo; el núcleo, la CLI y las pruebas siguen sin dependencias.
+- El flujo de Pages instala `web/`, construye `web/dist/` y lo verifica antes de publicar.
+
+### Eliminado
+
+- `scripts/sitio.js` y la carpeta `_site/`: el generador propio se sustituye por el sitio Astro. `pruebas-sitio.js` comprueba la sincronización y el flujo de Pages.
+
 ## [1.1.0] — 2026-12-28 — `MILESTONE-1.1.0`
 
 ### Añadido

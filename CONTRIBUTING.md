@@ -68,10 +68,12 @@ Reglas:
 | `node pruebas.js` | Pruebas unitarias del núcleo (sin red, sin archivos). |
 | `node pruebas-cli.js` | Pruebas de integración de la CLI y de `ejemplos/*.chispa`. |
 | `node pruebas-docs.js` | Ejecuta los bloques `chispa` y comprueba que fallan los `chispa-error` de toda la documentación. |
-| `node pruebas-sitio.js` | Construye el sitio en una carpeta temporal y comprueba páginas y enlaces. |
-| `node scripts/sitio.js` | Genera `_site/` (IDE + documentación en HTML) como en el despliegue. |
+| `node pruebas-sitio.js` | Comprueba la sincronización de la documentación y del IDE con el sitio. |
+| `npm run sitio` | Construye el sitio Astro en `web/dist/` (igual que el despliegue). |
+| `npm run sitio:dev` | Servidor local del sitio en `127.0.0.1:4321`. |
+| `npm run sitio:verificar` | Comprueba las páginas y los enlaces de `web/dist/`. |
 
-La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node 20 y 24. El flujo `.github/workflows/pages.yml` ejecuta `npm test`, genera el sitio con `node scripts/sitio.js` y lo publica en GitHub Pages en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
+La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node 20 y 24. El flujo `.github/workflows/pages.yml` ejecuta `npm test`, instala y construye el sitio de `web/` con Astro, lo verifica y publica `web/dist/` en GitHub Pages en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
 
 ## Estilo de código
 
@@ -106,7 +108,8 @@ La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node
 - Los bloques ` ```chispa ` se ejecutan en `npm test`: deben ser programas completos y válidos por sí solos. Si quieres mostrar un error, usa ` ```chispa-error ` (debe fallar en la revisión o al ejecutarse).
 - Los fragmentos que no son programas completos van en bloques `text`, `ebnf`, `bash` o `js`.
 - Si cambias el comportamiento de algo, busca todas las menciones con `code_search` antes de dar el cambio por terminado.
-- Si añades un documento a `docs/`, añádelo también a `PAGINAS` en `scripts/sitio.js` para que se publique en el sitio, y comprueba con `node pruebas-sitio.js` que los enlaces no se rompen.
+- Si añades un documento a `docs/`, añádelo también a `PAGINAS` en `web/scripts/sincronizar.cjs` y a la barra lateral de `web/astro.config.mjs`. Comprueba con `node pruebas-sitio.js` y `npm run sitio:verificar` que los enlaces no se rompen.
+- El sitio usa Astro y Starlight como dependencias de desarrollo. El núcleo, la CLI y las pruebas siguen sin dependencias.
 
 ## Pull requests
 

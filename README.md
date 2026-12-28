@@ -84,8 +84,8 @@ Chispa/
 ├── pruebas.js          Pruebas unitarias del núcleo
 ├── pruebas-cli.js      Pruebas de integración de la CLI
 ├── pruebas-docs.js     Comprueba que los ejemplos de la documentación se ejecutan
-├── pruebas-sitio.js    Comprueba el sitio estático que se publica en GitHub Pages
-├── scripts/sitio.js    Genera el sitio (_site/): IDE + documentación en HTML
+├── pruebas-sitio.js    Comprueba la sincronización del sitio que se publica en Pages
+├── web/                Sitio Astro + Starlight: portada, IDE y documentación
 ├── docs/               Manual, referencia, especificación, API, arquitectura y sitio
 └── .github/            CI, publicación en GitHub Pages y plantillas de issues y PR
 ```
@@ -94,10 +94,12 @@ Chispa/
 
 ```bash
 npm test                 # unidad + CLI + documentación + sitio (no instala dependencias)
-node scripts/sitio.js    # genera el sitio en _site/ para verlo en local
+npm run sitio            # construye el sitio Astro en web/dist/
+npm run sitio:dev        # servidor local en 127.0.0.1:4321
+npm run sitio:verificar  # comprueba las páginas y los enlaces de web/dist/
 ```
 
-Chispa no tiene dependencias: solo necesita Node.js 18 o superior para las pruebas y la CLI. El sitio publicado vive en **https://lab.camiicode.dev** y se genera en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
+El núcleo de Chispa no tiene dependencias: solo necesita Node.js 18 o superior para las pruebas y la CLI. El sitio usa Astro y Starlight como dependencias de desarrollo, y solo para construir la web. El sitio publicado vive en **https://lab.camiicode.dev** y se genera en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
 
 ## Estado
 

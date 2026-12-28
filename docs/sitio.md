@@ -1,53 +1,56 @@
 # Sitio web y GitHub Pages
 
-Chispa se publica como sitio estático en **https://lab.camiicode.dev** con GitHub Pages y GitHub Actions. Este documento explica qué contiene, cómo se genera y cómo se configura.
+Chispa se publica como sitio estático en **https://lab.camiicode.dev** con GitHub Pages y GitHub Actions. El sitio está hecho con [Astro](https://astro.build) y su tema de documentación [Starlight](https://starlight.astro.build). Este documento explica qué contiene, cómo se genera y cómo se configura.
 
 ## Qué contiene el sitio
 
 | Ruta | Contenido |
 |---|---|
-| `/` | El IDE de Chispa (`index.html`, `ide.js`, `lang.js`, `chispa.css`, `ejemplos.js`), con un botón **Documentación**. |
-| `/docs/` | Portada de la documentación, con tarjetas a todas las páginas. |
-| `/docs/manual.html` | Manual del lenguaje. |
-| `/docs/biblioteca.html` | Biblioteca estándar. |
-| `/docs/especificacion.html` | Especificación del lenguaje. |
-| `/docs/cli.html` | Línea de comandos. |
-| `/docs/api.html` | API de JavaScript. |
-| `/docs/arquitectura.html` | Arquitectura. |
-| `/docs/agents.html` | Guía para agentes de IA (`AGENTS.md`). |
-| `/docs/contribuir.html` | Cómo contribuir (`CONTRIBUTING.md`). |
-| `/docs/hoja-de-ruta.html` | Hoja de ruta (`ROADMAP.md`). |
-| `/docs/cambios.html` | Historial de cambios (`CHANGELOG.md`). |
-| `/docs/sitio.html` | Este documento. |
-| `/docs/readme.html` | Presentación del proyecto (`README.md`). |
-| `/LICENSE` | Licencia MIT. |
+| `/` | Portada promocional: qué es Chispa, ejemplos de código, características, inicio rápido y tarjetas de la documentación. |
+| `/ide/` | El IDE de Chispa (`index.html`, `ide.js`, `lang.js`, `chispa.css`, `ejemplos.js`), con un botón **Documentación**. |
+| `/docs/` | Índice de la documentación con una tarjeta por documento, búsqueda y navegación lateral. |
+| `/docs/manual/` | Manual del lenguaje. |
+| `/docs/biblioteca/` | Biblioteca estándar. |
+| `/docs/especificacion/` | Especificación del lenguaje. |
+| `/docs/cli/` | Línea de comandos. |
+| `/docs/api/` | API de JavaScript. |
+| `/docs/arquitectura/` | Arquitectura. |
+| `/docs/agents/` | Guía para agentes de IA (`AGENTS.md`). |
+| `/docs/contribuir/` | Cómo contribuir (`CONTRIBUTING.md`). |
+| `/docs/hoja-de-ruta/` | Hoja de ruta (`ROADMAP.md`). |
+| `/docs/cambios/` | Historial de cambios (`CHANGELOG.md`). |
+| `/docs/sitio/` | Este documento. |
+| `/docs/readme/` | Presentación del proyecto (`README.md`). |
 | `/404.html` | Página de error del sitio. |
 
-La documentación son páginas HTML estáticas: no necesitan JavaScript, no cargan fuentes ni recursos externos y se pueden leer con teclado y lector de pantalla. El IDE sí usa JavaScript (el mismo de siempre).
+Las páginas de documentación son HTML estático. Starlight añade búsqueda (Pagefind), tema claro/oscuro y navegación; el IDE usa el mismo JavaScript de siempre.
 
 ## Cómo se genera
 
-`scripts/sitio.js` (Node, sin dependencias) construye la carpeta `_site/`:
+El sitio vive en `web/`. Astro y Starlight son dependencias de desarrollo: el núcleo del lenguaje (`lang.js`, la CLI y las pruebas) sigue sin dependencias. Solo hay que instalarlas para construir la web.
 
-1. Copia el IDE a la raíz e inyecta el botón **Documentación** en `index.html` (marcador `<!-- sitio:documentacion -->`).
-2. Convierte a HTML los documentos Markdown: `docs/*.md` y los del repositorio (`AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `CHANGELOG.md`, `README.md`).
-3. Reescribe los enlaces entre documentos (`.md` → `.html`, `../AGENTS.md` → `agents.html`, etc.).
-4. Genera la portada `/docs/`, el estilo común `/docs/estilo.css`, la página `404.html` y copia `LICENSE`.
+1. `web/scripts/sincronizar.cjs` lee los documentos Markdown del repositorio (`docs/*.md`, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `CHANGELOG.md` y `README.md`). A cada uno le quita el `H1`, le añade `title` y `description` en el frontmatter y lo copia a `web/src/content/docs/docs/`, con la ruta `/docs/<slug>/`.
+2. El mismo script reescribe los enlaces relativos (`.md` → `/docs/<slug>/`, `index.html` → `/ide/`) y copia el IDE a `web/public/ide/`, con el botón **Documentación** en el marcador `<!-- sitio:documentacion -->`.
+3. Starlight genera las páginas con la navegación de `web/astro.config.mjs`. Un documento nuevo se publica cuando aparece en `PAGINAS` y en la barra lateral.
+4. `web/scripts/verificar.cjs` comprueba el resultado en `web/dist/`: portada, IDE, las trece páginas de documentación y los enlaces internos.
 
 ```bash
-node scripts/sitio.js                       # genera _site/ en la raíz del repositorio
-node scripts/sitio.js --salida /tmp/sitio   # lo genera en otra carpeta
+npm --prefix web install        # solo la primera vez
+npm run sitio:dev               # sincroniza y arranca el servidor en 127.0.0.1:4321
+npm run sitio                   # sincroniza y construye web/dist/
+npm run sitio:verificar         # comprueba web/dist/
 ```
 
-`_site/` no se versiona (está en `.gitignore`): se genera en cada despliegue. `pruebas-sitio.js` lo construye en una carpeta temporal y comprueba que existan todas las páginas y que ningún enlace interno esté roto.
+La carpeta `web/dist/`, los tipos de Astro (`web/.astro/`), la documentación sincronizada y el IDE copiado no se versionan: están en `.gitignore` y se generan en cada compilación. `pruebas-sitio.js` ejecuta la sincronización y comprueba el resultado sin instalar Astro.
 
 ## Despliegue automático
 
 `.github/workflows/pages.yml` (flujo **Pages**) se ejecuta en cada push a `master` y también a mano (`workflow_dispatch`):
 
 1. Ejecuta `npm test` (unidad, CLI, documentación y sitio). Si algo falla, no se publica.
-2. Ejecuta `node scripts/sitio.js`.
-3. Publica `_site/` con `actions/configure-pages`, `actions/upload-pages-artifact` y `actions/deploy-pages`.
+2. Instala las dependencias de `web/` con `npm ci` y construye el sitio con `npm run build`.
+3. Ejecuta `npm run verificar` sobre `web/dist/`.
+4. Publica `web/dist/` con `actions/configure-pages`, `actions/upload-pages-artifact` y `actions/deploy-pages`.
 
 Requisito en GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**. El flujo necesita los permisos `pages: write` e `id-token: write`, que ya están declarados.
 
@@ -80,7 +83,7 @@ gh api -X PUT repos/camiicode/Chispa/pages -f cname=lab.camiicode.dev
 
 **Nota sobre la API**: si `https_enforced` está activado y el certificado del dominio todavía no existe, `PUT /pages` con un `cname` nuevo responde 404 «The certificate does not exist yet». En ese caso, primero pon `https_enforced` en `false` (`-F https_enforced=false`), fija el `cname` y vuelve a activarlo cuando el DNS ya resuelva.
 
-`scripts/sitio.js` no escribe ningún archivo `CNAME`: con despliegue por Actions, el dominio se guarda en la configuración de Pages, no en el artefacto.
+El artefacto no incluye ningún archivo `CNAME`: con despliegue por Actions, el dominio se guarda en la configuración de Pages, no en el sitio.
 
 ## Comprobar el despliegue
 

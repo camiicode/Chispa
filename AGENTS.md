@@ -8,7 +8,7 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 - **Pull requests**: todo cambio entra por PR con aprobación humana. No fusiones PRs sin autorización explícita.
 - **Commits**: atómicos y con [Conventional Commits](https://www.conventionalcommits.org/es/) (`feat(lenguaje): …`, `fix(cli): …`, `docs: …`, `test: …`, `ci: …`, `chore: …`). Un commit, un cambio lógico.
 - **TDD obligatorio**: escribe primero la prueba que falla, luego el código que la hace pasar. No debilites ni ocultes pruebas para que pasen; no modifiques pruebas para tapar errores de implementación.
-- **Cero dependencias**: no añadas paquetes sin justificarlo. Las pruebas usan solo Node.
+- **Cero dependencias en el núcleo**: no añadas paquetes a `lang.js`, la CLI ni las pruebas sin justificarlo. El sitio (`web/`) usa Astro y Starlight como dependencias de desarrollo (ver `docs/sitio.md`).
 - **No sobreescribas cambios hechos por personas** ni borres código sin comprobar quién lo usa.
 - **No salgas del alcance** pedido. Explica las decisiones técnicas en el PR y, si son estructurales, en `docs/arquitectura.md` o `CHANGELOG.md`.
 - **Numeración**: `MILESTONE-X.Y.Z` e `HOTFIX-X.Y.Z`. Prohibidos sufijos alfabéticos o etiquetas como `final` (`0.9a`, `0.9b-final` no existen; usa `0.9.1`, `HOTFIX-0.9`).
@@ -23,8 +23,8 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 | `ide.js`, `index.html`, `chispa.css` | IDE del navegador. `index.html` funciona abriéndolo desde el disco. |
 | `ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
 | `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `repl`, `version`, `ayuda`. |
-| `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio estático. |
-| `scripts/sitio.js` | Genera el sitio de GitHub Pages (`_site/`): copia el IDE y convierte la documentación a HTML. |
+| `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio. |
+| `web/` | Sitio Astro + Starlight de GitHub Pages: portada promocional, IDE en `/ide/` y documentación en `/docs/`. `web/scripts/sincronizar.cjs` copia la documentación y el IDE; no se editan a mano. |
 | `docs/` | Manual, biblioteca, especificación, CLI, API, arquitectura y sitio web. |
 | `.github/` | CI, flujo de publicación en GitHub Pages (`workflows/pages.yml`) y plantillas. |
 
@@ -35,8 +35,9 @@ npm test                                        # todas las pruebas
 node pruebas.js                                 # solo núcleo
 node pruebas-cli.js                             # solo CLI
 node pruebas-docs.js                            # solo ejemplos de la documentación
-node pruebas-sitio.js                           # solo sitio estático
-node scripts/sitio.js                           # generar _site/ (IDE + documentación)
+node pruebas-sitio.js                           # solo sincronización del sitio
+npm run sitio                                   # construir web/dist/
+npm run sitio:dev                               # servidor local del sitio
 node bin/chispa.js verificar archivo.chispa     # revisión estática
 node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 ```
@@ -48,7 +49,7 @@ node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 3. Añade o modifica primero las pruebas y comprueba que fallan por la razón correcta.
 4. Implementa el cambio mínimo. Mantén el estilo: JavaScript CommonJS con `'use strict'`, dos espacios, comillas simples, identificadores y mensajes en español.
 5. Actualiza la documentación en el mismo PR: `docs/manual.md` y `docs/biblioteca.md` si cambia el lenguaje, `docs/especificacion.md` si cambia la definición formal, la guía de bolsillo de `index.html`, `AGENTS.md` si hay trampas nuevas y `CHANGELOG.md`.
-6. Ejecuta `npm test` completo. Los ejemplos de la documentación también son pruebas: si un bloque ` ```chispa ` no se ejecuta, `pruebas-docs.js` falla. Si tocas la documentación o el sitio, `pruebas-sitio.js` comprueba que `node scripts/sitio.js` genera todas las páginas y que ningún enlace interno está roto. Un documento nuevo en `docs/` se publica solo si lo añades a `PAGINAS` en `scripts/sitio.js`.
+6. Ejecuta `npm test` completo. Los ejemplos de la documentación también son pruebas: si un bloque ` ```chispa ` no se ejecuta, `pruebas-docs.js` falla. Si tocas la documentación o el sitio, `pruebas-sitio.js` comprueba la sincronización y los enlaces. Un documento nuevo en `docs/` se publica solo si lo añades a `PAGINAS` en `web/scripts/sincronizar.cjs` y a la barra lateral de `web/astro.config.mjs`.
 7. Abre un pull request con la plantilla y pide revisión humana.
 
 ## 4. Programar en Chispa (para agentes que generan código)
