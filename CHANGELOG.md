@@ -9,6 +9,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 - **Sitio web**: el sitio de GitHub Pages pasa a Astro + Starlight (`web/`). Portada promocional con ejemplos, características, inicio rápido y tarjetas de la documentación; documentación en `/docs/` con búsqueda, navegación lateral y tema claro/oscuro; IDE en `/ide/`.
 - La documentación y el IDE se sincronizan al construir (`web/scripts/sincronizar.cjs`). Astro y Starlight son dependencias de desarrollo; el núcleo, la CLI y las pruebas siguen sin dependencias.
 - El flujo de Pages instala `web/`, construye `web/dist/` y lo verifica antes de publicar.
+- La raíz expone `npm run build` para Cloudflare Pages: instala `web/`, compila y copia el resultado a `dist/`.
 
 ### Eliminado
 

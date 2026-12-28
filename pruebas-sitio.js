@@ -105,6 +105,16 @@ probar('el flujo de Pages instala, construye y publica web/dist', () => {
   incluye(flujo, 'npm test');
 });
 
+probar('la raíz construye dist/ para Cloudflare Pages', () => {
+  const paquete = JSON.parse(leer('package.json'));
+  if (paquete.scripts.build !== 'node scripts/construir-sitio.cjs') throw new Error('falta el script build');
+  const script = leer('scripts/construir-sitio.cjs');
+  incluye(script, "path.join(WEB, 'dist')");
+  incluye(script, "path.join(RAIZ, 'dist')");
+  incluye(script, 'cpSync');
+  if (!/^dist\r?$/m.test(leer('.gitignore'))) throw new Error('dist/ no está ignorado');
+});
+
 probar('no versiona lo generado por la sincronización', () => {
   const ignorado = leer('.gitignore');
   incluye(ignorado, 'web/src/content/docs/docs/');

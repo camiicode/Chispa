@@ -36,7 +36,7 @@ node pruebas.js                                 # solo núcleo
 node pruebas-cli.js                             # solo CLI
 node pruebas-docs.js                            # solo ejemplos de la documentación
 node pruebas-sitio.js                           # solo sincronización del sitio
-npm run sitio                                   # construir web/dist/
+npm run build                                   # construir dist/ (Cloudflare Pages)
 npm run sitio:dev                               # servidor local del sitio
 node bin/chispa.js verificar archivo.chispa     # revisión estática
 node bin/chispa.js ejecutar archivo.chispa      # ejecutar

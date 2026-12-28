@@ -43,6 +43,20 @@ npm run sitio:verificar         # comprueba web/dist/
 
 La carpeta `web/dist/`, los tipos de Astro (`web/.astro/`), la documentación sincronizada y el IDE copiado no se versionan: están en `.gitignore` y se generan en cada compilación. `pruebas-sitio.js` ejecuta la sincronización y comprueba el resultado sin instalar Astro.
 
+## Cloudflare Pages
+
+El proyecto `chispa` de Cloudflare Pages publica la rama de producción `master` con esta configuración:
+
+| Campo | Valor |
+|---|---|
+| Comando de compilación | `npm run build` |
+| Directorio de salida | `/dist` |
+| Directorio raíz | `/` |
+
+`npm run build` ejecuta `scripts/construir-sitio.cjs`: instala las dependencias de `web/`, sincroniza la documentación y el IDE, compila con Astro y copia `web/dist/` a `dist/`. `dist/` no se versiona.
+
+Si Cloudflare usa otra orden o carpeta, el fallo típico es `npm error Missing script: "build"` o una carpeta de salida vacía. Los registros de compilación muestran la orden exacta que ejecuta.
+
 ## Despliegue automático
 
 `.github/workflows/pages.yml` (flujo **Pages**) se ejecuta en cada push a `master` y también a mano (`workflow_dispatch`):

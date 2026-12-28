@@ -69,7 +69,8 @@ Reglas:
 | `node pruebas-cli.js` | Pruebas de integración de la CLI y de `ejemplos/*.chispa`. |
 | `node pruebas-docs.js` | Ejecuta los bloques `chispa` y comprueba que fallan los `chispa-error` de toda la documentación. |
 | `node pruebas-sitio.js` | Comprueba la sincronización de la documentación y del IDE con el sitio. |
-| `npm run sitio` | Construye el sitio Astro en `web/dist/` (igual que el despliegue). |
+| `npm run build` | Construye el sitio y lo copia a `dist/` (lo que ejecuta Cloudflare Pages). |
+| `npm run sitio` | Igual que `npm run build`; alias para trabajar en local. |
 | `npm run sitio:dev` | Servidor local del sitio en `127.0.0.1:4321`. |
 | `npm run sitio:verificar` | Comprueba las páginas y los enlaces de `web/dist/`. |
 

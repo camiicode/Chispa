@@ -94,7 +94,8 @@ Chispa/
 
 ```bash
 npm test                 # unidad + CLI + documentación + sitio (no instala dependencias)
-npm run sitio            # construye el sitio Astro en web/dist/
+npm run build            # construye el sitio y lo copia a dist/ (Cloudflare Pages)
+npm run sitio            # igual que build; útil en local
 npm run sitio:dev        # servidor local en 127.0.0.1:4321
 npm run sitio:verificar  # comprueba las páginas y los enlaces de web/dist/
 ```
