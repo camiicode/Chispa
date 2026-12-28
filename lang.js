@@ -1,0 +1,1078 @@
+/* =====================================================================
+   Chispa ✦ — un lenguaje de programación hecho a mano
+   ---------------------------------------------------------------------
+   Núcleo sin dependencias: analizador léxico, analizador sintáctico,
+   intérprete y biblioteca estándar. Sirve en el navegador (window.Chispa)
+   y en Node (module.exports).
+   ===================================================================== */
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.Chispa = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = '1.0';
+
+  class ErrorChispa extends Error {
+    constructor(mensaje, linea) {
+      super(mensaje);
+      this.name = 'ErrorChispa';
+      this.linea = linea == null ? 0 : linea;
+    }
+  }
+
+  /* ============ 1. ANALIZADOR LÉXICO ============ */
+  const PALABRAS = new Set([
+    'haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en',
+    'funcion', 'devuelve', 'rompe', 'sigue', 'y', 'o', 'no', 'verdad', 'mentira', 'nada',
+  ]);
+  const OPERADORES = [
+    '**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..',
+    '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ',',
+  ];
+  const RE_LETRA = /[\p{L}_]/u;
+  const RE_ALNUM = /[\p{L}\p{N}_]/u;
+  const RE_NUMERO = /^\d+(?:\.\d+)?/;
+  const ESCAPES = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\', '{': '{', '}': '}' };
+
+  function lexear(codigo) {
+    const tokens = [];
+    const n = codigo.length;
+    let i = 0;
+    let linea = 1;
+
+    function error(mensaje, l) { throw new ErrorChispa(mensaje, l == null ? linea : l); }
+
+    function leerTexto() {
+      const lineaIni = linea;
+      i++; // comilla inicial
+      const partes = [];
+      let buf = '';
+      let huboInterpolacion = false;
+      for (;;) {
+        if (i >= n) error('Falta cerrar el texto con "', lineaIni);
+        const c = codigo[i];
+        if (c === '"') { i++; break; }
+        if (c === '\\') {
+          const s = codigo[i + 1];
+          if (s !== undefined && s in ESCAPES) { buf += ESCAPES[s]; i += 2; continue; }
+          error(`Escape desconocido "\\${s === undefined ? '' : s}"`, lineaIni);
+        }
+        if (c === '{') {
+          huboInterpolacion = true;
+          if (buf !== '') { partes.push({ texto: buf }); buf = ''; }
+          i++;
+          const lineaExpr = linea;
+          const ini = i;
+          let prof = 1;
+          let enTexto = false;
+          while (i < n) {
+            const d = codigo[i];
+            if (enTexto) {
+              if (d === '\\') { i += 2; continue; }
+              if (d === '"') enTexto = false;
+              else if (d === '\n') linea++;
+              i++;
+              continue;
+            }
+            if (d === '"') { enTexto = true; i++; continue; }
+            if (d === '{') { prof++; i++; continue; }
+            if (d === '}') { prof--; if (prof === 0) break; i++; continue; }
+            if (d === '\n') linea++;
+            i++;
+          }
+          if (prof !== 0) error('Falta cerrar "}" dentro del texto', lineaExpr);
+          const fuente = codigo.slice(ini, i);
+          i++; // consume '}'
+          partes.push({ expr: fuente, linea: lineaExpr });
+          continue;
+        }
+        if (c === '\n') linea++;
+        buf += c;
+        i++;
+      }
+      if (!huboInterpolacion) return { tipo: 'cad', valor: buf, linea: lineaIni };
+      if (buf !== '') partes.push({ texto: buf });
+      return { tipo: 'cad', valor: null, partes, linea: lineaIni };
+    }
+
+    while (i < n) {
+      const c = codigo[i];
+      if (c === '\n') { linea++; i++; continue; }
+      if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
+      if (c === '#') { while (i < n && codigo[i] !== '\n') i++; continue; }
+      if (c >= '0' && c <= '9') {
+        const m = RE_NUMERO.exec(codigo.slice(i));
+        tokens.push({ tipo: 'num', valor: Number(m[0]), linea });
+        i += m[0].length;
+        continue;
+      }
+      if (RE_LETRA.test(c)) {
+        let j = i + 1;
+        while (j < n && RE_ALNUM.test(codigo[j])) j++;
+        const palabra = codigo.slice(i, j);
+        tokens.push({ tipo: PALABRAS.has(palabra) ? 'kw' : 'id', valor: palabra, linea });
+        i = j;
+        continue;
+      }
+      if (c === '"') { tokens.push(leerTexto()); continue; }
+      let op = null;
+      for (const candidato of OPERADORES) {
+        if (codigo.startsWith(candidato, i)) { op = candidato; break; }
+      }
+      if (op) {
+        tokens.push({ tipo: 'op', valor: op, linea });
+        i += op.length;
+        continue;
+      }
+      error(`No reconozco el símbolo "${c}"`);
+    }
+    tokens.push({ tipo: 'eof', valor: '', linea });
+    return tokens;
+  }
+
+  /* ============ 2. ANALIZADOR SINTÁCTICO ============ */
+  class Analizador {
+    constructor(tokens) { this.ts = tokens; this.p = 0; }
+
+    actual() { return this.ts[this.p]; }
+    mirar(k) { return this.ts[Math.min(this.p + k, this.ts.length - 1)]; }
+    avanzar() { return this.ts[this.p++]; }
+    es(tipo, valor) { const t = this.actual(); return t.tipo === tipo && (valor === undefined || t.valor === valor); }
+    esKw(v) { return this.es('kw', v); }
+    esOp(v) { return this.es('op', v); }
+    comer(tipo, valor) { if (this.es(tipo, valor)) { this.avanzar(); return true; } return false; }
+
+    describir(t) {
+      if (t.tipo === 'eof') return 'el final del programa';
+      if (t.tipo === 'cad') return '"' + (t.valor === null ? '…' : t.valor) + '"';
+      return '"' + t.valor + '"';
+    }
+
+    error(mensaje, token) { throw new ErrorChispa(mensaje, (token || this.actual()).linea); }
+
+    exigir(tipo, valor, mensaje) {
+      if (!this.es(tipo, valor)) this.error(`${mensaje} (encontré ${this.describir(this.actual())})`);
+      return this.avanzar();
+    }
+
+    programa() {
+      const cuerpo = [];
+      while (!this.es('eof')) cuerpo.push(this.declaracion());
+      return { tipo: 'programa', cuerpo };
+    }
+
+    bloque() {
+      this.exigir('op', '{', 'Esperaba "{"');
+      const cuerpo = [];
+      while (!this.esOp('}') && !this.es('eof')) cuerpo.push(this.declaracion());
+      this.exigir('op', '}', 'Falta cerrar la llave "}"');
+      return cuerpo;
+    }
+
+    declaracion() {
+      const t = this.actual();
+      if (t.tipo === 'kw') {
+        switch (t.valor) {
+          case 'haz': case 'fijo': {
+            this.avanzar();
+            const nombre = this.exigir('id', undefined, `Después de "${t.valor}" va un nombre`);
+            this.exigir('op', '=', `Esperaba "=" después de "${nombre.valor}"`);
+            const valor = this.expresion();
+            return { tipo: 'decl', nombre: nombre.valor, valor, fijo: t.valor === 'fijo', linea: t.linea };
+          }
+          case 'si': return this.sentenciaSi();
+          case 'mientras': {
+            this.avanzar();
+            const cond = this.expresion();
+            const cuerpo = this.bloque();
+            return { tipo: 'mientras', cond, cuerpo, linea: t.linea };
+          }
+          case 'repite': {
+            this.avanzar();
+            const veces = this.expresion();
+            this.exigir('kw', 'veces', 'Esperaba "veces" (ejemplo: repite 10 veces como i { … })');
+            let nombre = null;
+            if (this.comer('kw', 'como')) nombre = this.exigir('id', undefined, 'Después de "como" va un nombre').valor;
+            const cuerpo = this.bloque();
+            return { tipo: 'repite', veces, nombre, cuerpo, linea: t.linea };
+          }
+          case 'para': {
+            this.avanzar();
+            const nombre = this.exigir('id', undefined, 'Después de "para" va un nombre').valor;
+            this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para i en 0..10 { … })');
+            const desde = this.expresion();
+            this.exigir('op', '..', 'Esperaba ".." para formar el rango (ejemplo: 0..10)');
+            const hasta = this.expresion();
+            const cuerpo = this.bloque();
+            return { tipo: 'para', nombre, desde, hasta, cuerpo, linea: t.linea };
+          }
+          case 'funcion': {
+            if (this.mirar(1).tipo === 'id') {
+              this.avanzar();
+              const nombre = this.avanzar().valor;
+              const params = this.parametros();
+              const cuerpo = this.bloque();
+              return { tipo: 'funcion', nombre, params, cuerpo, linea: t.linea };
+            }
+            break; // función anónima: cae a expresión
+          }
+          case 'devuelve': {
+            this.avanzar();
+            let valor = null;
+            if (!this.esOp('}') && !this.es('eof')) valor = this.expresion();
+            return { tipo: 'devuelve', valor, linea: t.linea };
+          }
+          case 'rompe': this.avanzar(); return { tipo: 'rompe', linea: t.linea };
+          case 'sigue': this.avanzar(); return { tipo: 'sigue', linea: t.linea };
+        }
+      }
+      const expr = this.expresion();
+      if (this.es('op', '=') || this.es('op', '+=') || this.es('op', '-=') || this.es('op', '*=') || this.es('op', '/=') || this.es('op', '%=')) {
+        const op = this.avanzar().valor;
+        if (expr.tipo !== 'variable' && expr.tipo !== 'indice') {
+          this.error('Solo puedo cambiar el valor de una variable o de un elemento de lista (por ejemplo: x = 1 o lista[0] = 1)', t);
+        }
+        const valor = this.expresion();
+        return { tipo: 'asigna', objetivo: expr, op, valor, linea: expr.linea };
+      }
+      let sentencia = { tipo: 'expresion', expr, linea: expr.linea };
+      if (this.esKw('si')) {
+        this.avanzar();
+        const cond = this.expresion();
+        sentencia = { tipo: 'si', cond, entonces: [sentencia], sino: [], linea: expr.linea };
+      }
+      return sentencia;
+    }
+
+    sentenciaSi() {
+      const t = this.avanzar(); // 'si'
+      const cond = this.expresion();
+      const entonces = this.bloque();
+      let sino = [];
+      if (this.comer('kw', 'sino')) {
+        if (this.esKw('si')) sino = [this.sentenciaSi()];
+        else sino = this.bloque();
+      }
+      return { tipo: 'si', cond, entonces, sino, linea: t.linea };
+    }
+
+    parametros() {
+      this.exigir('op', '(', 'Esperaba "(" para los parámetros');
+      const params = [];
+      if (!this.esOp(')')) {
+        do { params.push(this.exigir('id', undefined, 'Esperaba un nombre de parámetro').valor); } while (this.comer('op', ','));
+      }
+      this.exigir('op', ')', 'Falta cerrar ")"');
+      return params;
+    }
+
+    expresion() { return this.o(); }
+
+    o() {
+      let izq = this.y();
+      while (this.esKw('o')) {
+        const t = this.avanzar();
+        izq = { tipo: 'logico', op: 'o', izq, der: this.y(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    y() {
+      let izq = this.no();
+      while (this.esKw('y')) {
+        const t = this.avanzar();
+        izq = { tipo: 'logico', op: 'y', izq, der: this.no(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    no() {
+      if (this.esKw('no')) {
+        const t = this.avanzar();
+        return { tipo: 'unario', op: 'no', expr: this.no(), linea: t.linea };
+      }
+      return this.igualdad();
+    }
+
+    igualdad() {
+      let izq = this.comparacion();
+      while (this.esOp('==') || this.esOp('!=')) {
+        const t = this.avanzar();
+        izq = { tipo: 'binario', op: t.valor, izq, der: this.comparacion(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    comparacion() {
+      let izq = this.suma();
+      while (this.esOp('<') || this.esOp('>') || this.esOp('<=') || this.esOp('>=')) {
+        const t = this.avanzar();
+        izq = { tipo: 'binario', op: t.valor, izq, der: this.suma(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    suma() {
+      let izq = this.producto();
+      while (this.esOp('+') || this.esOp('-')) {
+        const t = this.avanzar();
+        izq = { tipo: 'binario', op: t.valor, izq, der: this.producto(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    producto() {
+      let izq = this.unario();
+      while (this.esOp('*') || this.esOp('/') || this.esOp('%')) {
+        const t = this.avanzar();
+        izq = { tipo: 'binario', op: t.valor, izq, der: this.unario(), linea: t.linea };
+      }
+      return izq;
+    }
+
+    unario() {
+      if (this.esOp('-')) {
+        const t = this.avanzar();
+        return { tipo: 'unario', op: '-', expr: this.unario(), linea: t.linea };
+      }
+      return this.potencia();
+    }
+
+    potencia() {
+      const base = this.llamada();
+      if (this.esOp('**')) {
+        const t = this.avanzar();
+        return { tipo: 'binario', op: '**', izq: base, der: this.unario(), linea: t.linea };
+      }
+      return base;
+    }
+
+    llamada() {
+      let e = this.primario();
+      for (;;) {
+        if (this.esOp('(')) {
+          const t = this.avanzar();
+          const args = [];
+          if (!this.esOp(')')) {
+            do { args.push(this.expresion()); } while (this.comer('op', ','));
+          }
+          this.exigir('op', ')', 'Falta cerrar ")" de la llamada');
+          e = { tipo: 'llamada', fn: e, args, linea: t.linea };
+        } else if (this.esOp('[')) {
+          const t = this.avanzar();
+          const indice = this.expresion();
+          this.exigir('op', ']', 'Falta cerrar "]"');
+          e = { tipo: 'indice', objeto: e, indice, linea: t.linea };
+        } else break;
+      }
+      return e;
+    }
+
+    primario() {
+      const t = this.actual();
+      if (t.tipo === 'num') { this.avanzar(); return { tipo: 'numero', valor: t.valor, linea: t.linea }; }
+      if (t.tipo === 'cad') {
+        this.avanzar();
+        if (t.valor !== null && t.valor !== undefined) return { tipo: 'cadena', valor: t.valor, linea: t.linea };
+        let nodo = { tipo: 'cadena', valor: '', linea: t.linea };
+        for (const parte of t.partes) {
+          let trozo;
+          if (parte.texto !== undefined) {
+            trozo = { tipo: 'cadena', valor: parte.texto, linea: t.linea };
+          } else {
+            if (parte.expr.trim() === '') this.error('Las llaves {} dentro de un texto necesitan una expresión adentro', { linea: parte.linea });
+            try {
+              const sub = new Analizador(lexear(parte.expr));
+              trozo = sub.expresion();
+              if (!sub.es('eof')) sub.error('Sobra texto dentro de las llaves {}');
+            } catch (err) {
+              if (err instanceof ErrorChispa) throw new ErrorChispa(`Dentro de {…}: ${err.message}`, parte.linea);
+              throw err;
+            }
+          }
+          nodo = { tipo: 'binario', op: '++', izq: nodo, der: trozo, linea: t.linea };
+        }
+        return nodo;
+      }
+      if (t.tipo === 'kw') {
+        if (t.valor === 'verdad') { this.avanzar(); return { tipo: 'booleano', valor: true, linea: t.linea }; }
+        if (t.valor === 'mentira') { this.avanzar(); return { tipo: 'booleano', valor: false, linea: t.linea }; }
+        if (t.valor === 'nada') { this.avanzar(); return { tipo: 'nada', linea: t.linea }; }
+        if (t.valor === 'funcion') {
+          this.avanzar();
+          const params = this.parametros();
+          const cuerpo = this.bloque();
+          return { tipo: 'funcion', nombre: null, params, cuerpo, linea: t.linea };
+        }
+        this.error(`No esperaba "${t.valor}" aquí`);
+      }
+      if (t.tipo === 'id') { this.avanzar(); return { tipo: 'variable', nombre: t.valor, linea: t.linea }; }
+      if (this.esOp('(')) {
+        this.avanzar();
+        const e = this.expresion();
+        this.exigir('op', ')', 'Falta cerrar ")"');
+        return e;
+      }
+      if (this.esOp('[')) {
+        const abre = this.avanzar();
+        const elementos = [];
+        while (!this.esOp(']') && !this.es('eof')) {
+          elementos.push(this.expresion());
+          if (!this.comer('op', ',')) break;
+        }
+        this.exigir('op', ']', 'Falta cerrar "]" de la lista');
+        return { tipo: 'lista', elementos, linea: abre.linea };
+      }
+      this.error(`No entiendo ${this.describir(t)} aquí`);
+    }
+  }
+
+  function analizar(codigo) {
+    return new Analizador(lexear(codigo)).programa();
+  }
+
+  /* ============ 3. VALORES ============ */
+  class Funcion {
+    constructor(nombre, params, cuerpo, entorno) {
+      this.nombre = nombre; this.params = params; this.cuerpo = cuerpo; this.entorno = entorno;
+    }
+  }
+  class SenalDevolver { constructor(valor) { this.valor = valor; } }
+  class SenalRomper {}
+  class SenalSeguir {}
+
+  function tipoDe(v) {
+    if (v === null || v === undefined) return 'nada';
+    if (typeof v === 'number') return 'número';
+    if (typeof v === 'string') return 'texto';
+    if (typeof v === 'boolean') return 'booleano';
+    if (Array.isArray(v)) return 'lista';
+    if (v instanceof Funcion || (v && v.nativo)) return 'función';
+    return 'desconocido';
+  }
+
+  function esVerdad(v) {
+    if (v === false || v === null || v === undefined) return false;
+    if (typeof v === 'number') return v !== 0 && !Number.isNaN(v);
+    if (typeof v === 'string') return v.length > 0;
+    return true;
+  }
+
+  function numeroATexto(n) {
+    if (Number.isNaN(n)) return 'NaN';
+    if (n === Infinity) return 'infinito';
+    if (n === -Infinity) return '-infinito';
+    if (Number.isInteger(n)) return String(n);
+    return String(parseFloat(n.toPrecision(12)));
+  }
+
+  function aTexto(v, enLista) {
+    if (v === null || v === undefined) return 'nada';
+    if (typeof v === 'number') return numeroATexto(v);
+    if (typeof v === 'string') return enLista ? JSON.stringify(v) : v;
+    if (typeof v === 'boolean') return v ? 'verdad' : 'mentira';
+    if (Array.isArray(v)) return '[' + v.map(function (x) { return aTexto(x, true); }).join(', ') + ']';
+    if (v instanceof Funcion) return '<función ' + (v.nombre || 'anónima') + '>';
+    if (v && v.nativo) return '<función ' + v.nombre + '>';
+    return String(v);
+  }
+
+  function iguales(a, b) {
+    if (a === b) return true;
+    if (typeof a === 'number' && typeof b === 'number' && Number.isNaN(a) && Number.isNaN(b)) return true;
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length) return false;
+      for (let k = 0; k < a.length; k++) if (!iguales(a[k], b[k])) return false;
+      return true;
+    }
+    return false;
+  }
+
+  /* ============ 4. ENTORNOS ============ */
+  class Entorno {
+    constructor(padre) { this.vars = new Map(); this.padre = padre || null; }
+
+    definir(nombre, valor, fijo, linea) {
+      const previo = this.vars.get(nombre);
+      if (previo && previo.fijo) throw new ErrorChispa(`"${nombre}" es fijo: no lo puedo definir otra vez`, linea);
+      this.vars.set(nombre, { valor: valor, fijo: !!fijo });
+    }
+
+    buscar(nombre) {
+      let e = this;
+      while (e) { if (e.vars.has(nombre)) return e; e = e.padre; }
+      return null;
+    }
+
+    obtener(nombre, linea) {
+      const e = this.buscar(nombre);
+      if (!e) throw new ErrorChispa(`No existe la variable "${nombre}"`, linea);
+      return e.vars.get(nombre).valor;
+    }
+
+    asignar(nombre, valor, linea) {
+      const e = this.buscar(nombre);
+      if (!e) throw new ErrorChispa(`No existe la variable "${nombre}". Créala primero con "haz ${nombre} = …"`, linea);
+      const ranura = e.vars.get(nombre);
+      if (ranura.fijo) throw new ErrorChispa(`"${nombre}" es fijo y no se puede cambiar`, linea);
+      ranura.valor = valor;
+    }
+  }
+
+  /* ============ 5. VALIDACIÓN DE ARGUMENTOS ============ */
+  function revisarArgs(nombre, args, min, max, linea) {
+    max = max === undefined ? min : max;
+    if (args.length < min || args.length > max) {
+      const espera = min === max
+        ? `${min} argumento${min === 1 ? '' : 's'}`
+        : `entre ${min} y ${max} argumentos`;
+      throw new ErrorChispa(`"${nombre}" espera ${espera} y recibió ${args.length}`, linea);
+    }
+  }
+
+  function num(nombre, args, i, linea, defecto) {
+    const v = args[i];
+    if ((v === undefined || v === null) && defecto !== undefined) return defecto;
+    if (typeof v !== 'number' || Number.isNaN(v)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un número (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function cad(nombre, args, i, linea) {
+    const v = args[i];
+    if (typeof v !== 'string') {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un texto (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function pinta(nombre, args, i, linea) {
+    const v = args[i];
+    if (typeof v !== 'string' || v.length === 0) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un color, por ejemplo "#ffd166" (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function comoLista(nombre, args, i, linea) {
+    const v = args[i];
+    if (!Array.isArray(v)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser una lista (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function comoFuncion(nombre, args, i, linea) {
+    const v = args[i];
+    if (!(v instanceof Funcion) && !(v && v.nativo)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser una función (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function puntos(nombre, valor, linea, minimo) {
+    if (!Array.isArray(valor)) throw new ErrorChispa(`"${nombre}" espera una lista de puntos [x, y]`, linea);
+    if (valor.length < minimo) throw new ErrorChispa(`"${nombre}" necesita al menos ${minimo} puntos`, linea);
+    return valor.map(function (p, k) {
+      if (!Array.isArray(p) || p.length !== 2 || typeof p[0] !== 'number' || typeof p[1] !== 'number') {
+        throw new ErrorChispa(`"${nombre}": el punto ${k + 1} debe ser [x, y] con dos números`, linea);
+      }
+      return [p[0], p[1]];
+    });
+  }
+
+  /* ============ 6. INTÉRPRETE ============ */
+  class Interprete {
+    constructor(io, opciones) {
+      io = io || {};
+      opciones = opciones || {};
+      this.io = io;
+      this.limitePasos = opciones.limitePasos || 2000000;
+      this.maxProfundidad = opciones.maxProfundidad || 1200;
+      this.pasos = 0;
+      this.profundidad = 0;
+      this.bucle = 0;
+      this.linea = 0;
+      this.global = new Entorno(null);
+      this.global.vars.set('ancho', { valor: 960, fijo: true });
+      this.global.vars.set('alto', { valor: 600, fijo: true });
+      this.global.definir('pi', Math.PI, true, 0);
+      this.global.definir('tau', Math.PI * 2, true, 0);
+      this.instalarNucleo();
+    }
+
+    actualizarMedidas() {
+      const w = typeof this.io.ancho === 'function' ? this.io.ancho() : 960;
+      const h = typeof this.io.alto === 'function' ? this.io.alto() : 600;
+      this.global.vars.set('ancho', { valor: w, fijo: true });
+      this.global.vars.set('alto', { valor: h, fijo: true });
+    }
+
+    nativo(nombre, fn) {
+      this.global.definir(nombre, { nativo: true, nombre: nombre, fn: fn }, true, 0);
+    }
+
+    paso(linea) {
+      this.pasos++;
+      if (this.pasos > this.limitePasos) throw new ErrorChispa('El programa dio demasiados pasos. ¿Hay un bucle infinito?', linea);
+    }
+
+    ejecutar(codigo) {
+      const ast = analizar(codigo);
+      this.pasos = 0; this.profundidad = 0; this.bucle = 0;
+      this.actualizarMedidas();
+      try {
+        for (const s of ast.cuerpo) this.ejecutarSentencia(s, this.global);
+      } catch (e) {
+        if (e instanceof SenalDevolver) throw new ErrorChispa('"devuelve" solo funciona dentro de una función', this.linea);
+        if (e instanceof SenalRomper) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', this.linea);
+        if (e instanceof SenalSeguir) throw new ErrorChispa('"sigue" solo funciona dentro de un bucle', this.linea);
+        throw e;
+      }
+      return null;
+    }
+
+    ejecutarBloque(lista, env) {
+      for (const s of lista) this.ejecutarSentencia(s, env);
+    }
+
+    ejecutarSentencia(s, env) {
+      this.paso(s.linea);
+      this.linea = s.linea;
+      switch (s.tipo) {
+        case 'decl':
+          env.definir(s.nombre, this.evaluar(s.valor, env), s.fijo, s.linea);
+          return;
+        case 'expresion':
+          this.evaluar(s.expr, env);
+          return;
+        case 'si':
+          if (esVerdad(this.evaluar(s.cond, env))) this.ejecutarBloque(s.entonces, new Entorno(env));
+          else if (s.sino && s.sino.length) this.ejecutarBloque(s.sino, new Entorno(env));
+          return;
+        case 'mientras': {
+          this.bucle++;
+          try {
+            for (;;) {
+              if (!esVerdad(this.evaluar(s.cond, env))) break;
+              this.paso(s.linea);
+              try { this.ejecutarBloque(s.cuerpo, new Entorno(env)); }
+              catch (e) {
+                if (e instanceof SenalRomper) break;
+                if (!(e instanceof SenalSeguir)) throw e;
+              }
+            }
+          } finally { this.bucle--; }
+          return;
+        }
+        case 'repite': {
+          const veces = this.evaluar(s.veces, env);
+          if (typeof veces !== 'number' || !Number.isFinite(veces)) throw new ErrorChispa('"repite" espera un número entero de veces', s.linea);
+          const total = Math.floor(veces);
+          this.bucle++;
+          try {
+            for (let k = 0; k < total; k++) {
+              this.paso(s.linea);
+              const dentro = new Entorno(env);
+              if (s.nombre) dentro.definir(s.nombre, k, true, s.linea);
+              try { this.ejecutarBloque(s.cuerpo, dentro); }
+              catch (e) {
+                if (e instanceof SenalRomper) break;
+                if (!(e instanceof SenalSeguir)) throw e;
+              }
+            }
+          } finally { this.bucle--; }
+          return;
+        }
+        case 'para': {
+          const desde = this.evaluar(s.desde, env);
+          const hasta = this.evaluar(s.hasta, env);
+          if (typeof desde !== 'number' || typeof hasta !== 'number') throw new ErrorChispa('"para" espera dos números en el rango (ejemplo: 0..10)', s.linea);
+          this.bucle++;
+          try {
+            for (let k = Math.ceil(desde); k < hasta; k++) {
+              this.paso(s.linea);
+              const dentro = new Entorno(env);
+              dentro.definir(s.nombre, k, true, s.linea);
+              try { this.ejecutarBloque(s.cuerpo, dentro); }
+              catch (e) {
+                if (e instanceof SenalRomper) break;
+                if (!(e instanceof SenalSeguir)) throw e;
+              }
+            }
+          } finally { this.bucle--; }
+          return;
+        }
+        case 'funcion':
+          env.definir(s.nombre, new Funcion(s.nombre, s.params, s.cuerpo, env), true, s.linea);
+          return;
+        case 'devuelve':
+          throw new SenalDevolver(s.valor ? this.evaluar(s.valor, env) : null);
+        case 'rompe':
+          if (this.bucle === 0) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', s.linea);
+          throw new SenalRomper();
+        case 'sigue':
+          if (this.bucle === 0) throw new ErrorChispa('"sigue" solo funciona dentro de un bucle', s.linea);
+          throw new SenalSeguir();
+        case 'asigna':
+          this.ejecutarAsignacion(s, env);
+          return;
+        default:
+          throw new ErrorChispa(`No sé ejecutar "${s.tipo}"`, s.linea);
+      }
+    }
+
+    ejecutarAsignacion(s, env) {
+      const aplicar = (viejo, nuevo) => {
+        if (s.op === '=') return nuevo;
+        return this.operar(s.op[0], viejo, nuevo, s.linea);
+      };
+      if (s.objetivo.tipo === 'variable') {
+        const nombre = s.objetivo.nombre;
+        const viejo = s.op === '=' ? null : env.obtener(nombre, s.linea);
+        const nuevo = this.evaluar(s.valor, env);
+        env.asignar(nombre, aplicar(viejo, nuevo), s.linea);
+        return;
+      }
+      const coleccion = this.evaluar(s.objetivo.objeto, env);
+      if (!Array.isArray(coleccion)) throw new ErrorChispa(`Solo puedo asignar dentro de una lista, no de un ${tipoDe(coleccion)}`, s.linea);
+      const idx = this.indiceValido(coleccion, this.evaluar(s.objetivo.indice, env), s.linea);
+      const viejo = s.op === '=' ? null : coleccion[idx];
+      coleccion[idx] = aplicar(viejo, this.evaluar(s.valor, env));
+    }
+
+    indiceValido(lista, idx, linea) {
+      if (typeof idx !== 'number' || !Number.isInteger(idx)) throw new ErrorChispa('El índice de una lista debe ser un número entero', linea);
+      const k = idx < 0 ? lista.length + idx : idx;
+      if (k < 0 || k >= lista.length) {
+        throw new ErrorChispa(`Índice ${idx} fuera de rango (la lista tiene ${lista.length} elemento${lista.length === 1 ? '' : 's'})`, linea);
+      }
+      return k;
+    }
+
+    operar(op, a, b, linea) {
+      switch (op) {
+        case '++': return aTexto(a) + aTexto(b);
+        case '+':
+          if (typeof a === 'number' && typeof b === 'number') return a + b;
+          if (typeof a === 'string' || typeof b === 'string') return aTexto(a) + aTexto(b);
+          if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
+          throw new ErrorChispa(`No puedo sumar ${tipoDe(a)} con ${tipoDe(b)}`, linea);
+        case '-': return this.numeros(op, a, b, linea, (x, y) => x - y);
+        case '*': return this.numeros(op, a, b, linea, (x, y) => x * y);
+        case '/': return this.numeros(op, a, b, linea, (x, y) => x / y);
+        case '%': return this.numeros(op, a, b, linea, (x, y) => x % y);
+        case '**': return this.numeros(op, a, b, linea, (x, y) => Math.pow(x, y));
+        case '==': return iguales(a, b);
+        case '!=': return !iguales(a, b);
+        case '<': case '>': case '<=': case '>=': {
+          const mismoTipo = (typeof a === 'number' && typeof b === 'number') || (typeof a === 'string' && typeof b === 'string');
+          if (!mismoTipo) throw new ErrorChispa(`No puedo comparar ${tipoDe(a)} con ${tipoDe(b)}`, linea);
+          if (op === '<') return a < b;
+          if (op === '>') return a > b;
+          if (op === '<=') return a <= b;
+          return a >= b;
+        }
+        default:
+          throw new ErrorChispa(`No conozco el operador "${op}"`, linea);
+      }
+    }
+
+    numeros(op, a, b, linea, fn) {
+      if (typeof a !== 'number' || typeof b !== 'number') {
+        throw new ErrorChispa(`"${op}" necesita dos números, no ${tipoDe(a)} y ${tipoDe(b)}`, linea);
+      }
+      if ((op === '/' || op === '%') && b === 0) throw new ErrorChispa('No puedo dividir entre cero', linea);
+      return fn(a, b);
+    }
+
+    evaluar(e, env) {
+      switch (e.tipo) {
+        case 'numero': case 'booleano': case 'cadena': return e.valor;
+        case 'nada': return null;
+        case 'variable': return env.obtener(e.nombre, e.linea);
+        case 'lista': return e.elementos.map((x) => this.evaluar(x, env));
+        case 'unario': {
+          const v = this.evaluar(e.expr, env);
+          if (e.op === 'no') return !esVerdad(v);
+          if (typeof v !== 'number') throw new ErrorChispa(`El signo "-" necesita un número, no un ${tipoDe(v)}`, e.linea);
+          return -v;
+        }
+        case 'binario':
+          return this.operar(e.op, this.evaluar(e.izq, env), this.evaluar(e.der, env), e.linea);
+        case 'logico': {
+          const a = esVerdad(this.evaluar(e.izq, env));
+          if (e.op === 'y') return a ? esVerdad(this.evaluar(e.der, env)) : false;
+          return a ? true : esVerdad(this.evaluar(e.der, env));
+        }
+        case 'indice': {
+          const objeto = this.evaluar(e.objeto, env);
+          const idx = this.evaluar(e.indice, env);
+          if (Array.isArray(objeto)) return objeto[this.indiceValido(objeto, idx, e.linea)];
+          if (typeof objeto === 'string') {
+            const letras = Array.from(objeto);
+            return letras[this.indiceValido(letras, idx, e.linea)];
+          }
+          throw new ErrorChispa(`No puedo sacar un índice de un ${tipoDe(objeto)}`, e.linea);
+        }
+        case 'funcion':
+          return new Funcion(e.nombre, e.params, e.cuerpo, env);
+        case 'llamada': {
+          const fn = this.evaluar(e.fn, env);
+          const args = e.args.map((a) => this.evaluar(a, env));
+          return this.llamar(fn, args, e.linea);
+        }
+        default:
+          throw new ErrorChispa(`No sé evaluar "${e.tipo}"`, e.linea);
+      }
+    }
+
+    llamar(fn, args, linea) {
+      linea = linea || this.linea;
+      if (fn && fn.nativo) return fn.fn(args, this, linea);
+      if (!(fn instanceof Funcion)) throw new ErrorChispa(`No puedo llamar a un ${tipoDe(fn)}: no es una función`, linea);
+      if (args.length !== fn.params.length) {
+        throw new ErrorChispa(`La función ${fn.nombre ? '"' + fn.nombre + '"' : 'anónima'} espera ${fn.params.length} argumento${fn.params.length === 1 ? '' : 's'} y recibió ${args.length}`, linea);
+      }
+      this.profundidad++;
+      if (this.profundidad > this.maxProfundidad) {
+        this.profundidad--;
+        throw new ErrorChispa('Demasiada recursión: una función se llama sin parar', linea);
+      }
+      const entorno = new Entorno(fn.entorno);
+      for (let k = 0; k < fn.params.length; k++) entorno.definir(fn.params[k], args[k], false, linea);
+      const bucleGuardado = this.bucle;
+      const lineaGuardada = this.linea;
+      this.bucle = 0;
+      try {
+        this.ejecutarBloque(fn.cuerpo, entorno);
+        return null;
+      } catch (err) {
+        if (err instanceof SenalDevolver) return err.valor;
+        throw err;
+      } finally {
+        this.bucle = bucleGuardado;
+        this.profundidad--;
+        this.linea = lineaGuardada;
+      }
+    }
+
+    /* ---------- Biblioteca estándar ---------- */
+    instalarNucleo() {
+      const yo = this;
+
+      /* salida */
+      yo.nativo('muestra', (args) => {
+        yo.io.imprimir(args.map((a) => aTexto(a)).join(' '));
+      });
+
+      /* matemáticas */
+      yo.nativo('raiz', (a, _i, l) => {
+        revisarArgs('raiz', a, 1, 1, l);
+        const x = num('raiz', a, 0, l);
+        if (x < 0) throw new ErrorChispa('"raiz" no acepta números negativos', l);
+        return Math.sqrt(x);
+      });
+      yo.nativo('abs', (a, _i, l) => { revisarArgs('abs', a, 1, 1, l); return Math.abs(num('abs', a, 0, l)); });
+      yo.nativo('sen', (a, _i, l) => { revisarArgs('sen', a, 1, 1, l); return Math.sin(num('sen', a, 0, l)); });
+      yo.nativo('cos', (a, _i, l) => { revisarArgs('cos', a, 1, 1, l); return Math.cos(num('cos', a, 0, l)); });
+      yo.nativo('tan', (a, _i, l) => { revisarArgs('tan', a, 1, 1, l); return Math.tan(num('tan', a, 0, l)); });
+      yo.nativo('piso', (a, _i, l) => { revisarArgs('piso', a, 1, 1, l); return Math.floor(num('piso', a, 0, l)); });
+      yo.nativo('techo', (a, _i, l) => { revisarArgs('techo', a, 1, 1, l); return Math.ceil(num('techo', a, 0, l)); });
+      yo.nativo('redondea', (a, _i, l) => { revisarArgs('redondea', a, 1, 1, l); return Math.round(num('redondea', a, 0, l)); });
+      yo.nativo('min', (a, _i, l) => { revisarArgs('min', a, 2, 2, l); return Math.min(num('min', a, 0, l), num('min', a, 1, l)); });
+      yo.nativo('max', (a, _i, l) => { revisarArgs('max', a, 2, 2, l); return Math.max(num('max', a, 0, l), num('max', a, 1, l)); });
+      yo.nativo('aleatorio', (a, _i, l) => {
+        revisarArgs('aleatorio', a, 2, 2, l);
+        const desde = num('aleatorio', a, 0, l);
+        const hasta = num('aleatorio', a, 1, l);
+        return desde + Math.random() * (hasta - desde);
+      });
+      yo.nativo('limita', (a, _i, l) => {
+        revisarArgs('limita', a, 3, 3, l);
+        const x = num('limita', a, 0, l);
+        const menor = num('limita', a, 1, l);
+        const mayor = num('limita', a, 2, l);
+        return Math.min(Math.max(x, Math.min(menor, mayor)), Math.max(menor, mayor));
+      });
+
+      /* texto */
+      yo.nativo('largo', (a, _i, l) => {
+        revisarArgs('largo', a, 1, 1, l);
+        const v = a[0];
+        if (typeof v === 'string') return Array.from(v).length;
+        if (Array.isArray(v)) return v.length;
+        throw new ErrorChispa(`"largo" espera un texto o una lista, no un ${tipoDe(v)}`, l);
+      });
+      yo.nativo('mayus', (a, _i, l) => { revisarArgs('mayus', a, 1, 1, l); return cad('mayus', a, 0, l).toUpperCase(); });
+      yo.nativo('minus', (a, _i, l) => { revisarArgs('minus', a, 1, 1, l); return cad('minus', a, 0, l).toLowerCase(); });
+      yo.nativo('recorta', (a, _i, l) => { revisarArgs('recorta', a, 1, 1, l); return cad('recorta', a, 0, l).trim(); });
+      yo.nativo('divide', (a, _i, l) => {
+        revisarArgs('divide', a, 2, 2, l);
+        const s = cad('divide', a, 0, l);
+        const sep = cad('divide', a, 1, l);
+        return sep === '' ? Array.from(s) : s.split(sep);
+      });
+      yo.nativo('letras', (a, _i, l) => { revisarArgs('letras', a, 1, 1, l); return Array.from(cad('letras', a, 0, l)); });
+      yo.nativo('cadena', (a, _i, l) => { revisarArgs('cadena', a, 1, 1, l); return aTexto(a[0]); });
+
+      /* listas */
+      yo.nativo('une', (a, _i, l) => {
+        revisarArgs('une', a, 1, 2, l);
+        const xs = comoLista('une', a, 0, l);
+        const sep = a.length > 1 ? cad('une', a, 1, l) : '';
+        return xs.map((x) => aTexto(x)).join(sep);
+      });
+      yo.nativo('agrega', (a, _i, l) => {
+        revisarArgs('agrega', a, 2, 2, l);
+        comoLista('agrega', a, 0, l).push(a[1]);
+        return null;
+      });
+      yo.nativo('quita', (a, _i, l) => {
+        revisarArgs('quita', a, 1, 1, l);
+        const xs = comoLista('quita', a, 0, l);
+        return xs.length ? xs.pop() : null;
+      });
+      yo.nativo('suma', (a, _i, l) => {
+        revisarArgs('suma', a, 1, 1, l);
+        const xs = comoLista('suma', a, 0, l);
+        let total = 0;
+        for (const x of xs) {
+          if (typeof x !== 'number') throw new ErrorChispa(`"suma" necesita una lista de números (encontré un ${tipoDe(x)})`, l);
+          total += x;
+        }
+        return total;
+      });
+      yo.nativo('rango', (a, _i, l) => {
+        revisarArgs('rango', a, 2, 2, l);
+        const desde = num('rango', a, 0, l);
+        const hasta = num('rango', a, 1, l);
+        const xs = [];
+        for (let k = Math.ceil(desde); k < hasta; k++) xs.push(k);
+        return xs;
+      });
+      yo.nativo('ordena', (a, _i, l) => {
+        revisarArgs('ordena', a, 1, 1, l);
+        const xs = comoLista('ordena', a, 0, l).slice();
+        xs.sort((x, y) => {
+          if (typeof x === 'number' && typeof y === 'number') return x - y;
+          if (typeof x === 'string' && typeof y === 'string') return x.localeCompare(y);
+          throw new ErrorChispa('"ordena" necesita una lista de números o de textos, sin mezclar', l);
+        });
+        return xs;
+      });
+      yo.nativo('mapea', (a, _i, l) => {
+        revisarArgs('mapea', a, 2, 2, l);
+        const xs = comoLista('mapea', a, 0, l);
+        const fn = comoFuncion('mapea', a, 1, l);
+        return xs.map((x) => yo.llamar(fn, [x], l));
+      });
+      yo.nativo('filtra', (a, _i, l) => {
+        revisarArgs('filtra', a, 2, 2, l);
+        const xs = comoLista('filtra', a, 0, l);
+        const fn = comoFuncion('filtra', a, 1, l);
+        return xs.filter((x) => esVerdad(yo.llamar(fn, [x], l)));
+      });
+      yo.nativo('acumula', (a, _i, l) => {
+        revisarArgs('acumula', a, 3, 3, l);
+        const xs = comoLista('acumula', a, 0, l);
+        const fn = comoFuncion('acumula', a, 1, l);
+        let acc = a[2];
+        for (const x of xs) acc = yo.llamar(fn, [acc, x], l);
+        return acc;
+      });
+      yo.nativo('tipo', (a, _i, l) => { revisarArgs('tipo', a, 1, 1, l); return tipoDe(a[0]); });
+
+      /* dibujo */
+      yo.nativo('fondo', (a, _i, l) => {
+        revisarArgs('fondo', a, 1, 1, l);
+        yo.io.fondo(pinta('fondo', a, 0, l));
+      });
+      yo.nativo('rect', (a, _i, l) => {
+        revisarArgs('rect', a, 5, 5, l);
+        yo.io.rect(num('rect', a, 0, l), num('rect', a, 1, l), num('rect', a, 2, l), num('rect', a, 3, l), pinta('rect', a, 4, l));
+      });
+      yo.nativo('circulo', (a, _i, l) => {
+        revisarArgs('circulo', a, 4, 4, l);
+        const r = num('circulo', a, 2, l);
+        if (r < 0) throw new ErrorChispa('"circulo": el radio no puede ser negativo', l);
+        yo.io.circulo(num('circulo', a, 0, l), num('circulo', a, 1, l), r, pinta('circulo', a, 3, l));
+      });
+      yo.nativo('aro', (a, _i, l) => {
+        revisarArgs('aro', a, 4, 5, l);
+        const r = num('aro', a, 2, l);
+        const grosor = num('aro', a, 4, l, 2);
+        if (r < 0) throw new ErrorChispa('"aro": el radio no puede ser negativo', l);
+        if (grosor < 0) throw new ErrorChispa('"aro": el grosor no puede ser negativo', l);
+        yo.io.aro(num('aro', a, 0, l), num('aro', a, 1, l), r, pinta('aro', a, 3, l), grosor);
+      });
+      yo.nativo('brillo', (a, _i, l) => {
+        revisarArgs('brillo', a, 4, 4, l);
+        const r = num('brillo', a, 2, l);
+        if (r < 0) throw new ErrorChispa('"brillo": el radio no puede ser negativo', l);
+        yo.io.brillo(num('brillo', a, 0, l), num('brillo', a, 1, l), r, pinta('brillo', a, 3, l));
+      });
+      yo.nativo('linea', (a, _i, l) => {
+        revisarArgs('linea', a, 5, 6, l);
+        const grosor = num('linea', a, 5, l, 1);
+        if (grosor < 0) throw new ErrorChispa('"linea": el grosor no puede ser negativo', l);
+        yo.io.linea(num('linea', a, 0, l), num('linea', a, 1, l), num('linea', a, 2, l), num('linea', a, 3, l), pinta('linea', a, 4, l), grosor);
+      });
+      yo.nativo('poligono', (a, _i, l) => {
+        revisarArgs('poligono', a, 2, 2, l);
+        yo.io.poligono(puntos('poligono', a[0], l, 3), pinta('poligono', a, 1, l));
+      });
+      yo.nativo('camino', (a, _i, l) => {
+        revisarArgs('camino', a, 2, 3, l);
+        const grosor = num('camino', a, 2, l, 2);
+        if (grosor < 0) throw new ErrorChispa('"camino": el grosor no puede ser negativo', l);
+        yo.io.camino(puntos('camino', a[0], l, 2), pinta('camino', a, 1, l), grosor);
+      });
+      yo.nativo('texto', (a, _i, l) => {
+        revisarArgs('texto', a, 4, 5, l);
+        const tam = num('texto', a, 3, l, 20);
+        if (tam <= 0) throw new ErrorChispa('"texto": el tamaño debe ser mayor que cero', l);
+        yo.io.texto(aTexto(a[0]), num('texto', a, 1, l), num('texto', a, 2, l), tam, pinta('texto', a, 4, l));
+      });
+      yo.nativo('color', (a, _i, l) => {
+        revisarArgs('color', a, 3, 4, l);
+        const canal = (v) => Math.round(Math.min(255, Math.max(0, v)));
+        const r = canal(num('color', a, 0, l));
+        const g = canal(num('color', a, 1, l));
+        const b = canal(num('color', a, 2, l));
+        const alfa = a.length > 3 ? Math.min(1, Math.max(0, num('color', a, 3, l))) : 1;
+        return `rgba(${r}, ${g}, ${b}, ${alfa})`;
+      });
+
+      /* animación */
+      yo.nativo('animar', (a, _i, l) => {
+        revisarArgs('animar', a, 1, 1, l);
+        const fn = comoFuncion('animar', a, 0, l);
+        return yo.io.animar(fn, yo);
+      });
+      yo.nativo('detener', (a, _i, l) => {
+        revisarArgs('detener', a, 0, 0, l);
+        return yo.io.detener();
+      });
+    }
+  }
+
+  function formatearError(e) {
+    if (e instanceof ErrorChispa) return e.linea ? `línea ${e.linea}: ${e.message}` : e.message;
+    return 'error interno: ' + (e && e.message ? e.message : String(e));
+  }
+
+  return {
+    VERSION: VERSION,
+    ErrorChispa: ErrorChispa,
+    Funcion: Funcion,
+    lexear: lexear,
+    analizar: analizar,
+    Interprete: Interprete,
+    aTexto: aTexto,
+    formatearError: formatearError,
+  };
+});

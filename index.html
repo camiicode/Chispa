@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chispa ✦ un lenguaje de programación hecho a mano</title>
+  <link rel="stylesheet" href="chispa.css">
+</head>
+<body>
+  <div class="app">
+    <header class="cabecera">
+      <div class="marca">
+        <h1 class="logo"><span class="icono">✦</span> Chispa</h1>
+        <p class="lema">un lenguaje de programación hecho a mano</p>
+      </div>
+      <div class="acciones">
+        <label class="selector">
+          <span class="selector-etiqueta">Ejemplo</span>
+          <select id="ejemplo" aria-label="Elegir ejemplo"></select>
+        </label>
+        <button id="btnGuia" class="boton boton-fantasma" type="button">Guía</button>
+        <button id="btnEjecutar" class="boton boton-primario" type="button">
+          <span id="btnIcono">▶</span> <span id="btnTexto">Ejecutar</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="taller">
+      <section class="panel panel-editor">
+        <div class="barra">
+          <div class="barra-puntos"><i></i><i></i><i></i></div>
+          <span class="archivo">programa.chispa</span>
+          <span class="atajo">Ctrl + Enter para ejecutar</span>
+        </div>
+        <div class="editor-marco">
+          <div class="lineas" id="lineas" aria-hidden="true"></div>
+          <div class="codigo">
+            <pre class="resaltado" aria-hidden="true"><code id="resaltado"></code></pre>
+            <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Editor de código Chispa"></textarea>
+          </div>
+        </div>
+        <div class="consola-marco">
+          <div class="consola-cabecera">consola</div>
+          <div class="consola" id="consola" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="panel panel-lienzo">
+        <canvas id="lienzo"></canvas>
+        <span class="etiqueta-lienzo">lienzo</span>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-fondo" data-cerrar></div>
+    <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="guiaTitulo">
+      <button class="modal-cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
+      <h2 id="guiaTitulo">Guía de bolsillo</h2>
+      <p class="guia-intro">Chispa se lee casi como español. Con <code>#</code> empiezas un comentario.</p>
+
+      <div class="guia">
+        <section>
+          <h3>Variables y valores</h3>
+          <ul>
+            <li><code>haz x = 10</code> crea una variable.</li>
+            <li><code>fijo PI = 3.14</code> crea una que no cambia.</li>
+            <li>Tipos: número, texto, booleano, lista, función y <code>nada</code>.</li>
+            <li><code>verdad</code>, <code>mentira</code>, <code>nada</code>.</li>
+            <li><code>x += 1</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>, <code>%=</code>.</li>
+            <li><code>"Hola, {nombre}"</code> mete valores dentro del texto.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Decisiones y bucles</h3>
+          <ul>
+            <li><code>si cond { … } sino { … }</code></li>
+            <li><code>mientras cond { … }</code></li>
+            <li><code>repite 10 veces como i { … }</code> (i va de 0 a 9).</li>
+            <li><code>para i en 0..10 { … }</code> (el 10 no entra).</li>
+            <li><code>rompe</code> sale del bucle; <code>sigue</code> salta a la siguiente vuelta.</li>
+            <li><code>muestra("par") si x % 2 == 0</code> ejecuta solo si se cumple.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Operadores</h3>
+          <ul>
+            <li><code>+ - * / % **</code> y <code>( )</code></li>
+            <li><code>== != &lt; &gt; &lt;= &gt;=</code></li>
+            <li><code>y</code>, <code>o</code>, <code>no</code></li>
+            <li><code>+</code> también une textos y listas.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Funciones</h3>
+          <ul>
+            <li><code>funcion doble(n) { devuelve n * 2 }</code></li>
+            <li>Anónima: <code>funcion(x) { devuelve x * x }</code></li>
+            <li>Se pueden guardar en variables y pasar como argumento.</li>
+            <li><code>devuelve</code> sin valor devuelve <code>nada</code>.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Listas</h3>
+          <ul>
+            <li><code>haz l = [1, 2, [3, 4]]</code></li>
+            <li><code>l[0]</code>, <code>l[-1]</code> (el último), <code>l[0] = 9</code></li>
+            <li><code>largo</code>, <code>agrega(l, x)</code>, <code>quita(l)</code></li>
+            <li><code>une(l, ", ")</code>, <code>suma(l)</code>, <code>ordena(l)</code>, <code>rango(0, 5)</code></li>
+            <li><code>mapea(l, fn)</code>, <code>filtra(l, fn)</code>, <code>acumula(l, fn, inicio)</code></li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Números y texto</h3>
+          <ul>
+            <li><code>raiz</code>, <code>abs</code>, <code>sen</code>, <code>cos</code>, <code>tan</code></li>
+            <li><code>piso</code>, <code>techo</code>, <code>redondea</code>, <code>min</code>, <code>max</code>, <code>limita(x, a, b)</code></li>
+            <li><code>aleatorio(a, b)</code> da un número al azar entre a y b.</li>
+            <li><code>pi</code> y <code>tau</code> ya existen.</li>
+            <li><code>largo</code>, <code>mayus</code>, <code>minus</code>, <code>recorta</code>, <code>divide(s, sep)</code>, <code>letras(s)</code>, <code>cadena(x)</code>, <code>tipo(x)</code></li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Dibujo</h3>
+          <ul>
+            <li><code>ancho</code> y <code>alto</code> son el tamaño del lienzo.</li>
+            <li><code>fondo(color)</code> pinta todo el lienzo.</li>
+            <li><code>rect(x, y, ancho, alto, color)</code></li>
+            <li><code>circulo(x, y, radio, color)</code></li>
+            <li><code>aro(x, y, radio, color, grosor)</code></li>
+            <li><code>linea(x1, y1, x2, y2, color, grosor)</code></li>
+            <li><code>camino(puntos, color, grosor)</code> y <code>poligono(puntos, color)</code>, con puntos como <code>[[x, y], …]</code>.</li>
+            <li><code>brillo(x, y, radio, color)</code> hace un resplandor.</li>
+            <li><code>texto("hola", x, y, tamaño, color)</code></li>
+            <li><code>color(r, g, b, alfa)</code> arma un color (alfa es opcional).</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Animación</h3>
+          <ul>
+            <li><code>animar(funcion(t) { … })</code> repite el dibujo en cada cuadro; <code>t</code> son los segundos.</li>
+            <li><code>detener()</code> corta la animación.</li>
+            <li>Para dejar estela, usa un <code>fondo</code> con transparencia, por ejemplo <code>"rgba(4, 7, 15, 0.3)"</code>.</li>
+            <li><code>muestra(…) </code> escribe en la consola.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="lang.js"></script>
+  <script src="ejemplos.js"></script>
+  <script src="ide.js"></script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+/* Chispa ✦ — pruebas del núcleo. Se ejecutan con: node chispa/pruebas.js */
+'use strict';
+
+const Chispa = require('./lang.js');
+require('./ejemplos.js');
+
+let fallos = 0;
+let total = 0;
+
+function ioPrueba() {
+  const io = {
+    salida: [],
+    dibujos: [],
+    animacion: null,
+    ancho: () => 800,
+    alto: () => 600,
+    imprimir: (t) => io.salida.push(t),
+    fondo: (...a) => io.dibujos.push(['fondo', ...a]),
+    rect: (...a) => io.dibujos.push(['rect', ...a]),
+    circulo: (...a) => io.dibujos.push(['circulo', ...a]),
+    aro: (...a) => io.dibujos.push(['aro', ...a]),
+    linea: (...a) => io.dibujos.push(['linea', ...a]),
+    camino: (...a) => io.dibujos.push(['camino', ...a]),
+    poligono: (...a) => io.dibujos.push(['poligono', ...a]),
+    brillo: (...a) => io.dibujos.push(['brillo', ...a]),
+    texto: (...a) => io.dibujos.push(['texto', ...a]),
+    animar(fn) { io.animacion = fn; },
+    detener() { io.animacion = null; },
+  };
+  return io;
+}
+
+function ejecutar(codigo) {
+  const io = ioPrueba();
+  const interp = new Chispa.Interprete(io, { limitePasos: 300000 });
+  interp.ejecutar(codigo);
+  return { io, interp };
+}
+
+function probar(nombre, fn) {
+  total++;
+  try {
+    fn();
+    console.log('  ✓ ' + nombre);
+  } catch (e) {
+    fallos++;
+    console.log('  ✗ ' + nombre + '\n      ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+function igual(real, esperado, pista) {
+  const a = JSON.stringify(real);
+  const b = JSON.stringify(esperado);
+  if (a !== b) throw new Error((pista ? pista + ': ' : '') + 'esperaba ' + b + ' y obtuve ' + a);
+}
+
+function deberiaFallar(codigo, fragmento, lineaEsperada) {
+  let fallo = null;
+  try {
+    ejecutar(codigo);
+  } catch (e) {
+    fallo = e;
+  }
+  if (!fallo) throw new Error('esperaba un error y no ocurrió');
+  if (!(fallo instanceof Chispa.ErrorChispa)) throw new Error('error inesperado: ' + fallo.stack);
+  if (fragmento && !fallo.message.includes(fragmento)) throw new Error('mensaje inesperado: ' + fallo.message);
+  if (lineaEsperada !== undefined && fallo.linea !== lineaEsperada) throw new Error('línea ' + fallo.linea + ', esperaba ' + lineaEsperada);
+}
+
+console.log('\nChispa ' + Chispa.VERSION + ' — pruebas\n');
+
+probar('aritmética, precedencia y números', () => {
+  const { io } = ejecutar('muestra(2 + 3 * 4, (2 + 3) * 4, 2 ** 10, -2 ** 2, 7 % 3, 10 / 4, 0.1 + 0.2, 2 ** -1)');
+  igual(io.salida, ['14 20 1024 -4 1 2.5 0.3 0.5']);
+});
+
+probar('textos, escapes e interpolación', () => {
+  const { io } = ejecutar([
+    'haz nombre = "mundo"',
+    'muestra("hola {nombre}! {2 + 3}")',
+    'muestra("{1}{2}")',
+    'muestra("llave \\{ y }")',
+    'haz n = 7',
+    'muestra("n al cuadrado = {n * n}, tipo {tipo(n)}")',
+  ].join('\n'));
+  igual(io.salida, ['hola mundo! 5', '12', 'llave { y }', 'n al cuadrado = 49, tipo número']);
+});
+
+probar('comparaciones, lógica y cortocircuito', () => {
+  const { io } = ejecutar([
+    'muestra(1 < 2, 2 <= 2, 3 > 4, "a" < "b", 1 == 1.0, 1 != 2)',
+    'muestra(verdad y mentira, verdad o mentira, no verdad)',
+    'muestra(mentira y 1 / 0 == 0)',
+    'muestra(verdad o 1 / 0 == 0)',
+    'muestra(0 o "" o vacio)',
+  ].join('\n').replace(' o vacio', ''));
+  igual(io.salida.slice(0, 4), ['verdad verdad mentira verdad verdad verdad', 'mentira verdad mentira', 'mentira', 'verdad']);
+});
+
+probar('si / sino si / sino y el si del final', () => {
+  const { io } = ejecutar([
+    'funcion clase(n) {',
+    '  si n < 0 { devuelve "negativo" } sino si n == 0 { devuelve "cero" } sino { devuelve "positivo" }',
+    '}',
+    'muestra(clase(-3), clase(0), clase(9))',
+    'para i en 0..8 {',
+    '  muestra(i) si i % 2 == 0',
+    '}',
+  ].join('\n'));
+  igual(io.salida, ['negativo cero positivo', '0', '2', '4', '6']);
+});
+
+probar('mientras, repite, para, rompe y sigue', () => {
+  const { io } = ejecutar([
+    'haz x = 0',
+    'mientras verdad {',
+    '  x += 1',
+    '  si x == 3 { sigue }',
+    '  si x == 6 { rompe }',
+    '  muestra(x)',
+    '}',
+    'repite 3 veces como i { muestra("r" + i) }',
+    'repite 2 veces { muestra("sin nombre") }',
+    'haz acc = []',
+    'para i en 0..10 {',
+    '  si i % 3 != 0 { sigue }',
+    '  si i > 6 { rompe }',
+    '  agrega(acc, i)',
+    '}',
+    'muestra(acc)',
+  ].join('\n'));
+  igual(io.salida, ['1', '2', '4', '5', 'r0', 'r1', 'r2', 'sin nombre', 'sin nombre', '[0, 3, 6]']);
+});
+
+probar('funciones, recursión y argumentos', () => {
+  const { io } = ejecutar([
+    'funcion fib(n) {',
+    '  si n < 2 { devuelve n }',
+    '  devuelve fib(n - 1) + fib(n - 2)',
+    '}',
+    'muestra(fib(10))',
+    'funcion nadaUtil() { devuelve }',
+    'muestra(nadaUtil())',
+    'muestra(fib)',
+  ].join('\n'));
+  igual(io.salida, ['55', 'nada', '<función fib>']);
+});
+
+probar('clausuras y funciones anónimas', () => {
+  const { io } = ejecutar([
+    'funcion contador() {',
+    '  haz n = 0',
+    '  devuelve funcion() {',
+    '    n += 1',
+    '    devuelve n',
+    '  }',
+    '}',
+    'haz c = contador()',
+    'haz d = contador()',
+    'muestra(c(), c(), c(), d())',
+    'haz dobles = mapea([1, 2, 3], funcion(x) { devuelve x * 2 })',
+    'muestra(dobles)',
+    'muestra(filtra(rango(0, 10), funcion(x) { devuelve x % 2 == 1 }))',
+    'muestra(acumula([1, 2, 3, 4], funcion(a, b) { devuelve a + b }, 0))',
+    'haz fs = []',
+    'para i en 0..3 { agrega(fs, funcion() { devuelve i }) }',
+    'muestra(fs[0](), fs[1](), fs[2]())',
+  ].join('\n'));
+  igual(io.salida, ['1 2 3 1', '[2, 4, 6]', '[1, 3, 5, 7, 9]', '10', '0 1 2']);
+});
+
+probar('listas: índices, asignación y utilidades', () => {
+  const { io } = ejecutar([
+    'haz l = [10, 20, 30]',
+    'muestra(l[0], l[-1], largo(l))',
+    'l[1] = 99',
+    'l[0] += 5',
+    'agrega(l, 40)',
+    'muestra(l, quita(l), l)',
+    'muestra([1, [2, 3]] == [1, [2, 3]], [1, 2] == [1, 3], "ab" == "ab")',
+    'muestra(suma(l), une(l, " · "), ordena([3, 1, 2]))',
+    'muestra(divide("a,b,c", ","), letras("hola"), mayus("x"), recorta("  hola  "))',
+    'muestra([1, 2] + [3], "hola" + 5, 5 + "hola")',
+    'haz s = "hola"',
+    'muestra(largo(s), s[1], s[-1])',
+  ].join('\n'));
+  igual(io.salida, [
+    '10 30 3',
+    '[15, 99, 30] 40 [15, 99, 30]',
+    'verdad mentira verdad',
+    '144 15 · 99 · 30 [1, 2, 3]',
+    '["a", "b", "c"] ["h", "o", "l", "a"] X hola',
+    '[1, 2, 3] hola5 5hola',
+    '4 o a',
+  ]);
+});
+
+probar('matemáticas y constantes', () => {
+  const { io } = ejecutar([
+    'muestra(raiz(9), abs(-4), piso(2.7), techo(2.1), redondea(2.5), min(3, 8), max(3, 8))',
+    'muestra(piso(sen(pi / 2)), redondea(cos(0)), piso(tan(0)), redondea(tau * 100) / 100)',
+    'muestra(limita(15, 0, 10), piso(aleatorio(5, 6)))',
+    'muestra(tipo(1), tipo("a"), tipo(verdad), tipo([1]), tipo(nada), cadena(42), ancho, alto)',
+  ].join('\n'));
+  igual(io.salida, [
+    '3 4 2 3 3 3 8',
+    '1 1 0 6.28',
+    '10 5',
+    'número texto booleano lista nada 42 800 600',
+  ]);
+});
+
+probar('dibujo: llamadas al lienzo', () => {
+  const { io } = ejecutar([
+    'fondo("#000")',
+    'rect(1, 2, 3, 4, "red")',
+    'circulo(5, 6, 7, "blue")',
+    'aro(5, 6, 7, "blue")',
+    'linea(0, 0, 9, 9, "#fff")',
+    'poligono([[0, 0], [10, 0], [5, 8]], "verde")',
+    'camino([[0, 0], [10, 10]], "azul", 3)',
+    'brillo(50, 50, 20, "amarillo")',
+    'texto("hola", 5, 20, 16, "#fff")',
+    'muestra(color(255, 128, 0, 0.5), color(300, -4, 10))',
+  ].join('\n'));
+  igual(io.dibujos[0], ['fondo', '#000']);
+  igual(io.dibujos[3], ['aro', 5, 6, 7, 'blue', 2]);
+  igual(io.dibujos[4], ['linea', 0, 0, 9, 9, '#fff', 1]);
+  igual(io.dibujos[6], ['camino', [[0, 0], [10, 10]], 'azul', 3]);
+  igual(io.dibujos[8], ['texto', 'hola', 5, 20, 16, '#fff']);
+  igual(io.salida, ['rgba(255, 128, 0, 0.5) rgba(255, 0, 10, 1)']);
+});
+
+probar('animar y detener', () => {
+  const { io, interp } = ejecutar([
+    'haz fotogramas = 0',
+    'animar(funcion(t) {',
+    '  fondo("#000")',
+    '  circulo(t * 10, 20, 5, "#fff")',
+    '  fotogramas += 1',
+    '})',
+  ].join('\n'));
+  if (!io.animacion || !(io.animacion instanceof Chispa.Funcion)) throw new Error('animar no registró la función');
+  interp.llamar(io.animacion, [1], 0);
+  interp.llamar(io.animacion, [2], 0);
+  igual(io.dibujos.length, 4);
+  igual(io.dibujos[3], ['circulo', 20, 20, 5, '#fff']);
+  ejecutar('animar(funcion(t) { }) detener()');
+});
+
+probar('errores con línea correcta', () => {
+  deberiaFallar('haz x = 1\nmuestra(zz)', 'No existe la variable "zz"', 2);
+  deberiaFallar('fijo k = 2\nk = 3', 'fijo', 2);
+  deberiaFallar('haz a = 1\nhaz b = 0\nmuestra(a / b)', 'dividir entre cero', 3);
+  deberiaFallar('haz l = [1, 2]\nmuestra(l[5])', 'fuera de rango', 2);
+  deberiaFallar('haz l = [1]\nl[0.5] = 2', 'número entero', 2);
+  deberiaFallar('funcion f(a) { devuelve a }\nf(1, 2)', 'espera 1 argumento y recibió 2', 2);
+  deberiaFallar('haz x = 5\nx()', 'no es una función', 2);
+  deberiaFallar('si verdad {\n  haz x = 1\n}\nmuestra(x)', 'No existe la variable "x"', 4);
+  deberiaFallar('rompe', 'dentro de un bucle', 1);
+  deberiaFallar('funcion f() { rompe }\nmientras verdad {\n  f()\n}', 'dentro de un bucle', 1);
+  deberiaFallar('haz x = ', 'No entiendo', 1);
+  deberiaFallar('si verdad { muestra(1) ', 'Falta cerrar', 1);
+  deberiaFallar('muestra("hola {1 + }")', 'Dentro de {…}', 1);
+  deberiaFallar('muestra(1, 2) +', 'No entiendo', 1);
+  deberiaFallar('mientras verdad { }', 'demasiados pasos', 1);
+  deberiaFallar('funcion f() { devuelve f() }\nf()', 'Demasiada recursión', 1);
+  deberiaFallar('circulo(10, 10, -5, "#fff")', 'radio no puede ser negativo', 1);
+  deberiaFallar('circulo(10, 10, 5)', 'espera 4 argumentos y recibió 3', 1);
+  deberiaFallar('haz x = 1 + "a" - 2', 'necesita dos números', 1);
+  deberiaFallar('haz a = 1\na(2)', 'no es una función', 2);
+});
+
+probar('los ejemplos se ejecutan sin errores', () => {
+  const lista = globalThis.EJEMPLOS;
+  if (!Array.isArray(lista) || lista.length < 4) throw new Error('faltan ejemplos');
+  for (const ej of lista) {
+    const io = ioPrueba();
+    const interp = new Chispa.Interprete(io, { limitePasos: 2000000 });
+    try {
+      interp.ejecutar(ej.codigo);
+      if (io.animacion) {
+        for (const t of [0, 0.016, 1.3, 5.2]) {
+          interp.pasos = 0;
+          interp.llamar(io.animacion, [t], 0);
+        }
+        if (io.dibujos.length === 0) throw new Error('la animación no dibujó nada');
+      } else if (ej.nombre !== 'Puro lenguaje (consola)' && io.dibujos.length === 0) {
+        throw new Error('el ejemplo no dibujó nada');
+      }
+    } catch (e) {
+      throw new Error('en el ejemplo "' + ej.nombre + '": ' + Chispa.formatearError(e));
+    }
+  }
+});
+
+probar('error dentro de animación informa su línea', () => {
+  const { io, interp } = ejecutar('animar(funcion(t) {\n  haz x = 1\n  muestra(zz)\n})');
+  let fallo = null;
+  try {
+    interp.pasos = 0;
+    interp.llamar(io.animacion, [0], 0);
+  } catch (e) { fallo = e; }
+  igual(Chispa.formatearError(fallo), 'línea 3: No existe la variable "zz"');
+});
+
+console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
+if (fallos > 0) process.exitCode = 1;
