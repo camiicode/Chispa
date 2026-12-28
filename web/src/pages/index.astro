@@ -1,0 +1,253 @@
+---
+import pkg from '../../../package.json';
+import Base from '../layouts/Base.astro';
+
+const DOCS = [
+  { slug: 'manual', titulo: 'Manual del lenguaje', resumen: 'Aprende Chispa desde cero con ejemplos que se ejecutan.' },
+  { slug: 'biblioteca', titulo: 'Biblioteca estándar', resumen: 'Las 53 funciones nativas, con firma y errores.' },
+  { slug: 'especificacion', titulo: 'Especificación', resumen: 'Léxico, gramática EBNF, tipos, memoria y límites.' },
+  { slug: 'cli', titulo: 'Línea de comandos', resumen: 'Ejecutar, verificar y REPL desde la terminal.' },
+  { slug: 'api', titulo: 'API de JavaScript', resumen: 'Incrusta Chispa en Node o en una web.' },
+  { slug: 'arquitectura', titulo: 'Arquitectura', resumen: 'Cómo está hecho el intérprete por dentro.' },
+  { slug: 'contribuir', titulo: 'Cómo contribuir', resumen: 'Ramas, TDD, commits y estilo del proyecto.' },
+  { slug: 'hoja-de-ruta', titulo: 'Hoja de ruta', resumen: 'Lo que está hecho y lo que viene.' },
+  { slug: 'cambios', titulo: 'Cambios', resumen: 'Historial de cada versión.' },
+  { slug: 'sitio', titulo: 'Sitio y Pages', resumen: 'Cómo se construye y publica esta web.' },
+  { slug: 'agents', titulo: 'Guía para agentes', resumen: 'Reglas para que una IA programe sin adivinar.' },
+  { slug: 'readme', titulo: 'El proyecto', resumen: 'Qué es Chispa y cómo empezar en un minuto.' },
+];
+
+const CARACTERISTICAS = [
+  { icono: '✎', titulo: 'Se lee como español', texto: 'Palabras clave en español, sin punto y coma: haz, si, mientras, devuelve. Los nombres admiten tildes y eñes.' },
+  { icono: '✓', titulo: 'Verificador estático', texto: 'Antes de ejecutar, Chispa señala variables que no existen, cambios a valores fijos y devuelve fuera de sitio.' },
+  { icono: '▶', titulo: 'IDE en el navegador', texto: 'Editor, consola y lienzo en una página. Sin instalar nada: abre el IDE y pulsa Ejecutar.' },
+  { icono: '✦', titulo: 'Dibujo y animación', texto: 'Círculos, caminos, brillos y animar(funcion(t)) para crear escenas que se mueven con el tiempo.' },
+  { icono: '>_', titulo: 'Terminal y REPL', texto: 'chispa ejecutar, chispa verificar y un REPL con estado para probar ideas línea a línea.' },
+  { icono: '{ }', titulo: 'Datos de verdad', texto: 'Listas, diccionarios, cierres y recursión. Errores con mensaje y línea, que puedes atrapar con intentar/atrapa.' },
+];
+
+const CODIGO_DEMO = [
+  '<span class="tk-com"># Chispa se lee casi como español</span>',
+  '<span class="tk-kw">haz</span> frutas = [<span class="tk-cad">"manzana"</span>, <span class="tk-cad">"pera"</span>, <span class="tk-cad">"kiwi"</span>]',
+  '',
+  '<span class="tk-kw">para</span> fruta <span class="tk-kw">en</span> frutas {',
+  '  muestra(<span class="tk-cad">"Me gusta la {fruta}"</span>)',
+  '}',
+  '',
+  '<span class="tk-kw">funcion</span> doble(n) { <span class="tk-kw">devuelve</span> n * <span class="tk-num">2</span> }',
+  'muestra(doble(<span class="tk-num">21</span>))',
+].join('\n');
+
+const CODIGO_CONTROL = [
+  '<span class="tk-kw">si</span> nota &gt;= 5 {',
+  '  muestra(<span class="tk-cad">"aprobado"</span>)',
+  '} <span class="tk-kw">sino</span> {',
+  '  muestra(<span class="tk-cad">"a repasar"</span>)',
+  '}',
+  '',
+  '<span class="tk-kw">para</span> i <span class="tk-kw">en</span> <span class="tk-num">0</span>..<span class="tk-num">3</span> {',
+  '  muestra(i)',
+  '}',
+].join('\n');
+
+const CODIGO_DIBUJO = [
+  'fondo(<span class="tk-cad">"#04070f"</span>)',
+  'brillo(ancho / <span class="tk-num">2</span>, alto / <span class="tk-num">2</span>, <span class="tk-num">160</span>, color(<span class="tk-num">255</span>, <span class="tk-num">209</span>, <span class="tk-num">102</span>, <span class="tk-num">0.3</span>))',
+  'circulo(ancho / <span class="tk-num">2</span>, alto / <span class="tk-num">2</span>, <span class="tk-num">24</span>, <span class="tk-cad">"#ffd166"</span>)',
+  '',
+  '<span class="tk-kw">animar</span>(<span class="tk-kw">funcion</span>(t) {',
+  '  circulo(ancho / <span class="tk-num">2</span> + <span class="tk-num">120</span> * cos(t), alto / <span class="tk-num">2</span>, <span class="tk-num">10</span>, <span class="tk-cad">"#4cc9f0"</span>)',
+  '})',
+].join('\n');
+
+const CODIGO_ERRORES = [
+  'línea 3: No existe la variable <span class="tk-cad">"precioo"</span>.',
+  'Créala primero con <span class="tk-cad">"haz precioo = …"</span>',
+  '',
+  'línea 7: <span class="tk-cad">"largo"</span> espera 1 argumento',
+  'y recibió 2',
+].join('\n');
+
+const CODIGO_TERMINAL = [
+  '<span class="prompt">$</span> git clone https://github.com/camiicode/Chispa.git',
+  '<span class="prompt">$</span> cd Chispa',
+  '<span class="prompt">$</span> node bin/chispa.js ejecutar ejemplos/hola.chispa',
+  '<span class="salida">¡Hola, mundo!</span>',
+  '',
+  '<span class="prompt">$</span> node bin/chispa.js repl',
+  'chispa&gt; <span class="tecla">haz x = 6 * 7</span>',
+  'chispa&gt; <span class="tecla">muestra(x)</span>',
+  '<span class="salida">42</span>',
+].join('\n');
+
+const CODIGO_SALIDA = [
+  'Me gusta la manzana',
+  'Me gusta la pera',
+  'Me gusta la kiwi',
+  '<span class="consola-num">42</span>',
+].join('\n');
+---
+<Base titulo="Chispa ✦ lenguaje de programación en español" descripcion="Chispa es un lenguaje de programación en español: IDE en el navegador, verificador estático, línea de comandos y documentación completa.">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <a class="marca" href="/"><span class="icono" aria-hidden="true">✦</span> Chispa <span class="version">v{pkg.version}</span></a>
+    <nav aria-label="Navegación principal">
+      <a href="#lenguaje">El lenguaje</a>
+      <a href="#caracteristicas">Características</a>
+      <a href="/docs/">Documentación</a>
+      <a href="/ide/">IDE</a>
+      <a href="https://github.com/camiicode/Chispa" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="contenido">
+    <section class="heroe">
+      <div class="heroe-texto">
+        <p class="pastilla">Nuevo · v{pkg.version} · hecho a mano</p>
+        <h1>Programa en español.<br /><span>Mira lo que pasa.</span></h1>
+        <p class="entrada">
+          Chispa es un lenguaje de programación en español. Escribe, ejecuta y dibuja en el
+          navegador. Aprende con un lenguaje pequeño, con especificación y errores que se entienden.
+        </p>
+        <div class="acciones">
+          <a class="boton boton-primario" href="/ide/">Abrir el IDE</a>
+          <a class="boton boton-fantasma" href="/docs/">Ver la documentación</a>
+        </div>
+        <ul class="cifras">
+          <li><strong>19</strong> palabras clave</li>
+          <li><strong>53</strong> funciones nativas</li>
+          <li><strong>7</strong> tipos</li>
+          <li><strong>0</strong> dependencias en el núcleo</li>
+        </ul>
+      </div>
+
+      <div class="demostracion">
+        <div class="panel-codigo">
+          <div class="panel-barra">
+            <span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="archivo">programa.chispa</span>
+          </div>
+          <pre aria-label="Ejemplo de código Chispa"><code set:html={CODIGO_DEMO} /></pre>
+        </div>
+        <div class="panel-consola">
+          <p class="consola-titulo">consola</p>
+          <pre><code set:html={CODIGO_SALIDA} /></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="franja" aria-label="Resumen del lenguaje">
+      <p><span>✦</span> Español primero</p>
+      <p><span>✦</span> Verificación antes de ejecutar</p>
+      <p><span>✦</span> Lienzo 2D y animación</p>
+      <p><span>✦</span> Especificación formal</p>
+    </section>
+
+    <section class="seccion" id="lenguaje">
+      <div class="seccion-cabecera">
+        <p class="etiqueta">El lenguaje</p>
+        <h2>Pequeño para aprender. Serio para construir.</h2>
+        <p class="seccion-entrada">
+          Chispa tiene 19 palabras clave y siete tipos: número, texto, booleano, lista,
+          diccionario, función y nada. Con eso se escriben programas de verdad, sin instalar
+          dependencias.
+        </p>
+      </div>
+
+      <div class="bloques">
+        <article class="bloque">
+          <h3>Control claro</h3>
+          <p>Decisiones, cuatro formas de bucle y errores que se atrapan con <code>intentar</code>/<code>atrapa</code>.</p>
+          <pre><code set:html={CODIGO_CONTROL} /></pre>
+        </article>
+
+        <article class="bloque">
+          <h3>Dibujo en el lienzo</h3>
+          <p>El IDE trae un lienzo. Pinta formas, caminos y brillos, y anima con el tiempo.</p>
+          <pre><code set:html={CODIGO_DIBUJO} /></pre>
+        </article>
+
+        <article class="bloque">
+          <h3>Errores que ayudan</h3>
+          <p>Todo error lleva un mensaje en español y la línea exacta. El verificador avisa antes de ejecutar.</p>
+          <pre><code set:html={CODIGO_ERRORES} /></pre>
+        </article>
+      </div>
+    </section>
+
+    <section class="seccion" id="caracteristicas">
+      <div class="seccion-cabecera">
+        <p class="etiqueta">Características</p>
+        <h2>Todo lo necesario, nada de más.</h2>
+      </div>
+      <div class="rejilla-caracteristicas">
+        {CARACTERISTICAS.map((c) => (
+          <article class="caracteristica">
+            <span class="caracteristica-icono" aria-hidden="true">{c.icono}</span>
+            <h3>{c.titulo}</h3>
+            <p>{c.texto}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="seccion" id="empezar">
+      <div class="empezar">
+        <div>
+          <p class="etiqueta">Empieza ahora</p>
+          <h2>Dos caminos. El mismo lenguaje.</h2>
+          <p class="seccion-entrada">
+            Abre el IDE y ejecuta un ejemplo sin instalar nada, o usa la terminal para
+            trabajar con archivos <code>.chispa</code>.
+          </p>
+          <div class="acciones">
+            <a class="boton boton-primario" href="/ide/">Probar en el navegador</a>
+            <a class="boton boton-fantasma" href="/docs/cli/">Leer la guía de la CLI</a>
+          </div>
+        </div>
+        <pre class="terminal"><code set:html={CODIGO_TERMINAL} /></pre>
+      </div>
+    </section>
+
+    <section class="seccion" id="documentacion">
+      <div class="seccion-cabecera">
+        <p class="etiqueta">Documentación</p>
+        <h2>Doce documentos. Cero adivinanzas.</h2>
+        <p class="seccion-entrada">
+          Manual, referencia de la biblioteca, especificación formal, CLI, API, arquitectura y
+          las reglas del proyecto. Todos los ejemplos se ejecutan en las pruebas.
+        </p>
+      </div>
+      <div class="rejilla-docs">
+        {DOCS.map((d) => (
+          <a class="tarjeta-doc" href={`/docs/${d.slug}/`}>
+            <strong>{d.titulo}</strong>
+            <span>{d.resumen}</span>
+            <em aria-hidden="true">→</em>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="cierre">
+      <p class="icono-grande" aria-hidden="true">✦</p>
+      <h2>Una chispa enciende otra.</h2>
+      <p>Escribe tu primer programa en español. Te va a gustar cómo se lee.</p>
+      <div class="acciones centradas">
+        <a class="boton boton-primario" href="/ide/">Abrir el IDE</a>
+        <a class="boton boton-fantasma" href="https://github.com/camiicode/Chispa" rel="noopener">Ver el código</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <p><span class="icono" aria-hidden="true">✦</span> Chispa v{pkg.version} — lenguaje de programación en español, hecho a mano.</p>
+    <p>
+      <a href="/docs/">Documentación</a> ·
+      <a href="/ide/">IDE</a> ·
+      <a href="https://github.com/camiicode/Chispa" rel="noopener">GitHub</a> ·
+      <a href="https://github.com/camiicode/Chispa/blob/master/LICENSE" rel="noopener">Licencia</a>
+    </p>
+  </footer>
+</Base>

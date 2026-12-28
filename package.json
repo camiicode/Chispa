@@ -13,7 +13,10 @@
     "test:cli": "node pruebas-cli.js",
     "test:docs": "node pruebas-docs.js",
     "test:sitio": "node pruebas-sitio.js",
-    "sitio": "node scripts/sitio.js"
+    "build": "node scripts/construir-sitio.cjs",
+    "sitio": "node scripts/construir-sitio.cjs",
+    "sitio:dev": "npm --prefix web run dev",
+    "sitio:verificar": "npm --prefix web run verificar"
   },
   "engines": {
     "node": ">=18"

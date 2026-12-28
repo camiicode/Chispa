@@ -1,0 +1,43 @@
+/* Chispa ✦ — acentos del sitio dentro de Starlight. */
+
+:root {
+  --chispa-oro: #ffd166;
+  --chispa-oro-alto: #ffe6a8;
+  --chispa-oro-bajo: #3a2a07;
+  --chispa-cian: #4cc9f0;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-accent-low: var(--chispa-oro-bajo);
+  --sl-color-accent: var(--chispa-oro);
+  --sl-color-accent-high: var(--chispa-oro-alto);
+  --sl-color-text-accent: var(--chispa-oro);
+}
+
+/* Rejilla de tarjetas del índice de la documentación. */
+.rejilla-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: .9rem;
+  margin: 1.6rem 0;
+}
+
+.rejilla-docs-tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  text-decoration: none;
+}
+
+.rejilla-docs-tarjeta:hover {
+  border-color: var(--chispa-oro);
+  color: var(--sl-color-white);
+}
+
+.rejilla-docs-tarjeta strong { font-size: .97rem; }
+.rejilla-docs-tarjeta span { color: var(--sl-color-gray-3); font-size: .86rem; }

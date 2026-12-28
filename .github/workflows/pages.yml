@@ -27,14 +27,21 @@ jobs:
           node-version: 24
       - name: Ejecutar las pruebas
         run: npm test
+      - name: Instalar las dependencias del sitio
+        working-directory: web
+        run: npm ci
+      - name: Construir el sitio Astro
+        working-directory: web
+        run: npm run build
+      - name: Verificar el sitio
+        working-directory: web
+        run: npm run verificar
       - name: Configurar Pages
         uses: actions/configure-pages@v5
-      - name: Generar el sitio
-        run: node scripts/sitio.js
       - name: Subir el sitio
         uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: web/dist
 
   desplegar:
     name: Desplegar

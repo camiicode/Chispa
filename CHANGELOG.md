@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico. Los hitos siguen la numeración de `camiicode/camiicoderules`.
 
+## [No publicado]
+
+### Cambiado
+
+- **Sitio web**: el sitio de GitHub Pages pasa a Astro + Starlight (`web/`). Portada promocional con ejemplos, características, inicio rápido y tarjetas de la documentación; documentación en `/docs/` con búsqueda, navegación lateral y tema claro/oscuro; IDE en `/ide/`.
+- La documentación y el IDE se sincronizan al construir (`web/scripts/sincronizar.cjs`). Astro y Starlight son dependencias de desarrollo; el núcleo, la CLI y las pruebas siguen sin dependencias.
+- El flujo de Pages instala `web/`, construye `web/dist/` y lo verifica antes de publicar.
+- La raíz expone `npm run build` para Cloudflare Pages: instala `web/`, compila y copia el resultado a `dist/`.
+
+### Eliminado
+
+- `scripts/sitio.js` y la carpeta `_site/`: el generador propio se sustituye por el sitio Astro. `pruebas-sitio.js` comprueba la sincronización y el flujo de Pages.
+
 ## [1.1.0] — 2026-12-28 — `MILESTONE-1.1.0`
 
 ### Añadido
@@ -27,7 +40,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
   - Actualización de versión desde un programa si se importa `bin/chispa.js`.
 - **Ejemplos**: `ejemplos/hola.chispa`, `fibonacci.chispa`, `hanoi.chispa`, `contador-palabras.chispa` y `errores.chispa`; nuevo ejemplo «Diccionario y errores (consola)» en el IDE.
 - **IDE**: revisión antes de ejecutar, guía de bolsillo actualizada a 1.1.0, resaltado con las listas del núcleo, `aria-label` en el lienzo.
-- **Documentación**: README nuevo, manual del lenguaje, referencia de la biblioteca estándar, especificación formal con gramática EBNF, guía de la CLI, API de JavaScript, arquitectura, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, este `CHANGELOG.md` y plantillas de pull request e issues.
+- **Documentación**: README nuevo, manual del lenguaje, referencia de la biblioteca estándar, especificación formal con gramática EBNF, modelo de memoria, computabilidad y principios de diseño, guía de la CLI, API de JavaScript, arquitectura, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, este `CHANGELOG.md` y plantillas de pull request e issues.
 - **Pruebas**: `pruebas-cli.js` (integración de la CLI), `pruebas-docs.js` (ejecuta los ejemplos de la documentación), `pruebas-sitio.js` (comprueba el sitio generado), más grupos en `pruebas.js`.
 - **Integración continua y publicación**: `.github/workflows/ci.yml` con `npm test` en Node 20 y 24; `.github/workflows/pages.yml` publica el sitio en GitHub Pages.
 - **Sitio web**: `scripts/sitio.js` (sin dependencias) convierte la documentación a HTML y copia el IDE en `_site/`; botón «Documentación» en el IDE publicado; dominio personalizado `lab.camiicode.dev`; guía en `docs/sitio.md`.

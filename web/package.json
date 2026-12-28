@@ -1,0 +1,16 @@
+{
+  "name": "chispa-sitio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sincronizar": "node scripts/sincronizar.cjs",
+    "dev": "npm run sincronizar && astro dev",
+    "build": "npm run sincronizar && astro build",
+    "preview": "astro preview",
+    "verificar": "node scripts/verificar.cjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3"
+  }
+}
