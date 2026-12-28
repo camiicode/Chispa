@@ -60,7 +60,7 @@ En la terminal se ve `¡Hola, mundo!` (en consola las funciones de dibujo no hac
 |---|---|
 | [Manual del lenguaje](docs/manual.md) | Aprender Chispa desde cero, con ejemplos que se ejecutan. |
 | [Biblioteca estándar](docs/biblioteca.md) | Referencia de cada función nativa: firma, argumentos, resultado y errores. |
-| [Especificación](docs/especificacion.md) | La definición formal: léxico, gramática, tipos, semántica y límites. |
+| [Especificación](docs/especificacion.md) | La definición formal: léxico, gramática, tipos, semántica, memoria, computabilidad y diseño. |
 | [Línea de comandos](docs/cli.md) | Usar `chispa`: órdenes, opciones, REPL y códigos de salida. |
 | [API de JavaScript](docs/api.md) | Incrustar Chispa en Node o en una página web. |
 | [Arquitectura](docs/arquitectura.md) | Cómo está hecho por dentro y por qué. |

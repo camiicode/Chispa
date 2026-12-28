@@ -29,6 +29,16 @@ Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **pu
   - Pasos de ejecución: 2 000 000 por programa; el IDE usa 2 500 000 por cuadro de animación.
   - Llamadas anidadas: 1200.
 
+### 2.1 Memoria y valores
+
+- Un programa no reserva memoria de forma explícita ni la libera: no hay punteros, ni `reserva`, ni `libera`.
+- Cada ámbito es una tabla nombre → `{ valor, fijo }` con un enlace al ámbito padre.
+- Los números, textos, booleanos y `nada` son valores inmutables. Un texto no se modifica: las funciones que lo cambian devuelven otro texto.
+- Las listas y los diccionarios son **referencias**. Asignar una variable no copia: dos nombres pueden apuntar a la misma lista.
+- La memoria la gestiona el anfitrión (JavaScript) con su recolector de basura. Chispa no expone direcciones ni permite leer memoria ajena.
+- Una función guarda el ámbito donde nació (cierre) por referencia. Mientras la función viva, ese ámbito y sus valores siguen vivos.
+- No hay tope fijo para el tamaño de una lista, un diccionario o un texto; el tope real es la memoria disponible. El límite de pasos acota cuánto se calcula, no cuánta memoria se usa.
+
 ## 3. Léxico
 
 ### 3.1 Espacios y comentarios
@@ -171,7 +181,7 @@ En cualquier otro caso no son iguales. Valores de tipos distintos nunca son igua
 
 ### 5.3 Veracidad
 
-Son **falsos**: `mentira`, `nada`, el número `0` (incluido `-0`) y el texto vacío `""`. Todo lo demás es **verdadero**, incluidas las listas y diccionarios vacíos y cualquier función. Se usa en `si`, `mientras`, `y`, `o`, `no`, `filtra` y `mapea`.
+Son **falsos**: `mentira`, `nada`, el número `0` (incluido `-0`), el número `NaN` y el texto vacío `""`. Todo lo demás es **verdadero**, incluidas las listas y diccionarios vacíos y cualquier función. (`NaN` solo aparece con operaciones como `infinito - infinito`; `raiz(-1)` es un error.) Se usa en `si`, `mientras`, `y`, `o`, `no`, `filtra` y `mapea`.
 
 ### 5.4 Conversión a texto (`aTexto`)
 
@@ -364,6 +374,63 @@ El IDE y `chispa ejecutar` **deben** ejecutar el verificador antes de interpreta
 - Un cambio `MENOR` solo puede añadir funciones, palabras clave o sintaxis que antes fueran errores, o relajar restricciones.
 - Un cambio `MAYOR` puede romper compatibilidad y **debe** documentarse en `CHANGELOG.md`.
 - Las funciones nuevas que sustituyan a otras antiguas deben convivir al menos un hito `MENOR` antes de retirarse.
+
+## 12. Computabilidad y terminación
+
+Chispa es de propósito general. En abstracto es **Turing-completo**:
+
+- Tiene estado mutable (`haz`), asignación, secuencia y decisión.
+- `mientras` repite sin un número fijo de vueltas, con una condición que puede depender del estado.
+- Las listas y los diccionarios crecen sin un tope fijo.
+- Las funciones pueden llamarse a sí mismas.
+
+Con estas piezas se simula una máquina de Turing: una lista hace de cinta, un número de posición y un `mientras` aplica la función de transición hasta el estado de parada. También se pueden escribir intérpretes de otros lenguajes, recorrer grafos o calcular cualquier función computable.
+
+Dos matices importantes:
+
+- **La implementación de referencia no es Turing-completa en la práctica.** Aplica los límites de §2. Por eso todo programa termina: o acaba, o se detiene con un error de límite. Un `mientras verdad` no cuelga el navegador ni la terminal.
+- **La parada no se decide de forma estática.** El verificador no sabe si un bucle termina. El límite de pasos es una respuesta práctica, no una demostración.
+
+Consecuencias para quien programa:
+
+- Un bucle debe acercarse a su salida: cambia una variable, recorre una colección finita o usa `rompe`.
+- La recursión necesita un caso base y debe caber en 1200 llamadas.
+- La entrada no viene de teclado, archivos ni red. Llega por el código, por el `io` del anfitrión (por ejemplo, `t` en `animar`) o por la API de JavaScript que incrusta Chispa. Es una decisión de seguridad, no una limitación de cómputo.
+
+## 13. Diseño y ergonomía
+
+### 13.1 Principios
+
+1. **Se lee como español.** Palabras clave en español (`si`, `mientras`, `devuelve`), sin punto y coma y sin llaves de una sola línea. Los nombres admiten tildes y eñes.
+2. **Una sola forma para lo común.** `haz` crea variables, `fijo` constantes, `muestra` escribe y `error` lanza. Las listas usan `[ ]` y los diccionarios `diccionario()`; no hay dos sintaxis para lo mismo.
+3. **Pocas piezas, bien definidas.** 19 palabras clave, 7 tipos y una biblioteca plana, sin módulos ni importaciones.
+4. **Los errores son parte del lenguaje.** Todo fallo es un `ErrorChispa` con mensaje en español y línea. El mensaje dice qué falló y, cuando se puede, cómo arreglarlo.
+5. **Un solo origen para cada dato.** `PALABRAS_CLAVE`, `LITERALES`, `NATIVAS` y `CONSTANTES` alimentan al lexer, al verificador, al IDE y a las pruebas. No hay listas duplicadas que se desincronicen.
+6. **Sin sorpresas ocultas.** No hay conversión implícita entre texto y número, ni variables globales mágicas, ni herencia, ni claves convertidas en silencio. Lo que no está en esta especificación no ocurre.
+
+### 13.2 Contrato de errores
+
+- Formato visible: `línea N: mensaje`, o solo `mensaje` si la línea es `0`.
+- El mensaje nombra el elemento que falló (`"largo" espera 1 argumento…`, `No existe la variable "x"…`) y usa el mismo vocabulario que el manual.
+- Los errores de sintaxis dicen qué se esperaba y qué se encontró (`No entiendo … aquí`).
+- Los errores de ejecución llevan la línea de la operación que falló, no la de la llamada que la provocó.
+- El verificador solo informa de lo que es seguro: prefiere callar antes que rechazar un programa válido.
+- `intentar`/`atrapa` entrega el mensaje y la línea como datos, para que el programa reaccione sin leer texto libre.
+
+### 13.3 Costes aceptados
+
+| Decisión | Ventaja | Coste |
+|---|---|---|
+| Tipado dinámico | Menos ceremonia; se aprende rápido | Los tipos se descubren al ejecutar |
+| Intérprete de árbol | Simple, auditable, sin compilación | Más lento que bytecode |
+| Límite de pasos | Un programa no cuelga al anfitrión | Un cálculo largo puede cortarse |
+| Error al leer una clave inexistente | Detecta erratas pronto | Hay que comprobar con `contiene` |
+| Textos inmutables y listas por referencia | Predecible y barato | No existe `s[0] = "x"`; hay que crear otro texto |
+| Funciones declaradas fijas y elevadas | Se llaman antes de su línea y no cambian | No se redefinen en el mismo bloque |
+| Un `lang.js` sin dependencias | Se incrusta y se audita en minutos | El archivo crece |
+| Sin entrada, archivos ni red | Seguro por defecto | La entrada viene del anfitrión |
+
+Estas decisiones y las alternativas descartadas están en [arquitectura.md](arquitectura.md). Un cambio de diseño debe respetar §11 y actualizar esta tabla, la especificación y el manual.
 
 ## Apéndice A. Cambios de 1.0.0 a 1.1.0
 
