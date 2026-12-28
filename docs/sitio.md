@@ -53,14 +53,9 @@ Requisito en GitHub: **Settings → Pages → Build and deployment → Source: G
 
 ## Dominio personalizado (`lab.camiicode.dev`)
 
-1. En GitHub, el dominio personalizado de Pages debe ser `lab.camiicode.dev` (`https_enforced: true` ya está activado). Se puede consultar y fijar con la API:
+Estado en GitHub: el dominio ya está fijado en la configuración de Pages (`cname: lab.camiicode.dev`, `build_type: workflow`). Falta el registro DNS. Hasta que el DNS resuelva, `https://camiicode.github.io/Chispa/` redirige (301) a `http://lab.camiicode.dev/`, que todavía no existe.
 
-```bash
-gh api repos/camiicode/Chispa/pages
-gh api -X PUT repos/camiicode/Chispa/pages -f cname=lab.camiicode.dev
-```
-
-2. En el proveedor de DNS de `camiicode.dev` (Cloudflare), hace falta un registro:
+1. En el proveedor de DNS de `camiicode.dev` (Cloudflare), añade el registro:
 
 | Tipo | Nombre | Destino | Proxy |
 |---|---|---|---|
@@ -68,7 +63,22 @@ gh api -X PUT repos/camiicode/Chispa/pages -f cname=lab.camiicode.dev
 
 Con Cloudflare también sirve el proxy naranja si el modo SSL es **Full**; «DNS only» es la opción más simple. Hay que quitar cualquier otro registro `A`, `AAAA` o `CNAME` con el nombre `lab`.
 
-3. Cuando el DNS apunte a GitHub Pages, GitHub emite el certificado HTTPS. Si el dominio aparece como «domene pendiente de verificación», hay que añadir en Cloudflare el registro `TXT` `_github-pages-challenge-camiicode` que indique GitHub.
+2. Cuando el DNS apunte a GitHub Pages, GitHub emite el certificado HTTPS (puede tardar unos minutos). Después se activa «Enforce HTTPS»:
+
+```bash
+gh api -X PUT repos/camiicode/Chispa/pages -F https_enforced=true
+```
+
+3. Si el dominio aparece como «dominio pendiente de verificación», hay que añadir en Cloudflare el registro `TXT` `_github-pages-challenge-camiicode` que indique GitHub.
+
+Para consultar o cambiar el dominio:
+
+```bash
+gh api repos/camiicode/Chispa/pages --jq '{cname, build_type, html_url, https_enforced}'
+gh api -X PUT repos/camiicode/Chispa/pages -f cname=lab.camiicode.dev
+```
+
+**Nota sobre la API**: si `https_enforced` está activado y el certificado del dominio todavía no existe, `PUT /pages` con un `cname` nuevo responde 404 «The certificate does not exist yet». En ese caso, primero pon `https_enforced` en `false` (`-F https_enforced=false`), fija el `cname` y vuelve a activarlo cuando el DNS ya resuelva.
 
 `scripts/sitio.js` no escribe ningún archivo `CNAME`: con despliegue por Actions, el dominio se guarda en la configuración de Pages, no en el artefacto.
 
