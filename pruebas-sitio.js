@@ -1,12 +1,19 @@
-/* Chispa ✦ — pruebas del sitio estático para GitHub Pages.
-   Se ejecutan con: node pruebas-sitio.js */
+/* Chispa ✦ — pruebas del sitio Astro para GitHub Pages.
+   Comprueba la sincronización de la documentación y del IDE con el sitio.
+   Se ejecutan con: node pruebas-sitio.js
+   No necesita instalar Astro: el despliegue lo construye en web/. */
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const Chispa = require('./lang.js');
-const { construirSitio, PAGINAS } = require('./scripts/sitio.js');
+
+const RAIZ = __dirname;
+const WEB = path.join(RAIZ, 'web');
+const DOCS = path.join(WEB, 'src', 'content', 'docs', 'docs');
+const IDE = path.join(WEB, 'public', 'ide');
+
+const { sincronizar, PAGINAS } = require('./web/scripts/sincronizar.cjs');
 
 let fallos = 0;
 let total = 0;
@@ -22,8 +29,8 @@ function probar(nombre, fn) {
   }
 }
 
-function leer(dir, rel) {
-  return fs.readFileSync(path.join(dir, rel), 'utf8');
+function leer(rel) {
+  return fs.readFileSync(path.join(RAIZ, rel), 'utf8');
 }
 
 function incluye(texto, parte, pista) {
@@ -34,121 +41,86 @@ function noIncluye(texto, parte, pista) {
   if (texto.includes(parte)) throw new Error((pista ? pista + ': ' : '') + 'no esperaba ' + JSON.stringify(parte));
 }
 
-function htmls(dir) {
-  const lista = [];
-  (function recorrer(d) {
-    for (const entrada of fs.readdirSync(d, { withFileTypes: true })) {
-      const completa = path.join(d, entrada.name);
-      if (entrada.isDirectory()) recorrer(completa);
-      else if (entrada.name.endsWith('.html')) lista.push(completa);
-    }
-  })(dir);
-  return lista;
-}
-
 console.log('\nChispa ' + Chispa.VERSION + ' — pruebas del sitio\n');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chispa-sitio-'));
-try {
-  construirSitio(dir);
+const resultado = sincronizar();
 
-  probar('genera el IDE en la raíz con su enlace a la documentación', () => {
-    for (const f of ['index.html', 'ide.js', 'lang.js', 'chispa.css', 'ejemplos.js', 'LICENSE', '404.html']) {
-      if (!fs.existsSync(path.join(dir, f))) throw new Error('falta ' + f);
-    }
-    const html = leer(dir, 'index.html');
-    incluye(html, 'href="docs/"');
-    incluye(html, 'id="lienzo"');
-    incluye(html, 'Chispa');
-    noIncluye(html, 'sitio:documentacion');
-    igualTexto(leer(dir, 'lang.js'), leer(path.join(__dirname), 'lang.js'));
-  });
+probar('sincroniza las doce páginas y el índice con frontmatter', () => {
+  if (resultado.paginas !== PAGINAS.length + 1) throw new Error('esperaba ' + (PAGINAS.length + 1) + ' páginas');
+  for (const p of PAGINAS) {
+    const ruta = path.join(DOCS, p.slug + '.md');
+    if (!fs.existsSync(ruta)) throw new Error('falta ' + p.slug + '.md');
+    const md = fs.readFileSync(ruta, 'utf8');
+    incluye(md, '---\ntitle: ', p.slug);
+    incluye(md, 'description: ', p.slug);
+    const cuerpo = md.replace(/^---\n[\s\S]*?\n---\n+/, '');
+    if (/^#\s/.test(cuerpo)) throw new Error(p.slug + ' conserva el H1');
+  }
+  incluye(fs.readFileSync(path.join(DOCS, 'index.md'), 'utf8'), 'rejilla-docs');
+});
 
-  probar('genera la portada, el estilo y todas las páginas de documentación', () => {
-    for (const p of PAGINAS) {
-      const ruta = path.join(dir, 'docs', p.salida);
-      if (!fs.existsSync(ruta) || fs.statSync(ruta).size < 500) throw new Error('falta o está vacía docs/' + p.salida);
-    }
-    const portada = leer(dir, 'docs/index.html');
-    incluye(portada, 'href="manual.html"');
-    incluye(portada, 'href="biblioteca.html"');
-    incluye(portada, 'href="especificacion.html"');
-    incluye(portada, 'href="../index.html"');
-    incluye(leer(dir, 'docs/estilo.css'), '--acento');
-  });
+probar('copia el IDE y cambia el marcador por el enlace a la documentación', () => {
+  for (const f of ['index.html', 'ide.js', 'lang.js', 'chispa.css', 'ejemplos.js']) {
+    if (!fs.existsSync(path.join(IDE, f))) throw new Error('falta ' + f);
+  }
+  const html = fs.readFileSync(path.join(IDE, 'index.html'), 'utf8');
+  incluye(html, 'href="../docs/"');
+  incluye(html, 'id="lienzo"');
+  noIncluye(html, 'sitio:documentacion');
+  if (html !== leer('index.html').replace(/<!-- sitio:documentacion -->/, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>').replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>')) {
+    throw new Error('el IDE copiado no coincide con el original más el enlace');
+  }
+  if (fs.readFileSync(path.join(IDE, 'lang.js'), 'utf8') !== leer('lang.js')) throw new Error('lang.js no coincide');
+});
 
-  probar('convierte encabezados, tablas, listas y bloques de código', () => {
-    const manual = leer(dir, 'docs/manual.html');
-    incluye(manual, '<h1>Manual de Chispa</h1>');
-    incluye(manual, '<table>');
-    incluye(manual, '<pre><code class="lenguaje-chispa">');
-    incluye(manual, '<ul>');
-    noIncluye(manual, '```');
-    noIncluye(manual, '<script');
-    const especificacion = leer(dir, 'docs/especificacion.html');
-    incluye(especificacion, '<pre><code class="lenguaje-ebnf">');
-    const biblioteca = leer(dir, 'docs/biblioteca.html');
-    incluye(biblioteca, '<h3><code>muestra(a, b, …)</code>');
-    const changelog = leer(dir, 'docs/cambios.html');
-    incluye(changelog, '<h2>[1.1.0]');
-  });
+probar('reescribe los enlaces .md a rutas del sitio', () => {
+  const manual = fs.readFileSync(path.join(DOCS, 'manual.md'), 'utf8');
+  incluye(manual, '](/docs/biblioteca/)');
+  incluye(manual, '](/docs/especificacion/)');
+  noIncluye(manual, '](biblioteca.md)');
+  const readme = fs.readFileSync(path.join(DOCS, 'readme.md'), 'utf8');
+  incluye(readme, '](/docs/manual/)');
+  incluye(readme, '](/ide/)');
+  noIncluye(readme, '](docs/manual.md)');
+});
 
-  probar('reescribe los enlaces entre documentos', () => {
-    const readme = leer(dir, 'docs/readme.html');
-    incluye(readme, 'href="manual.html"');
-    incluye(readme, 'href="../index.html"');
-    incluye(readme, 'href="../LICENSE"');
-    incluye(readme, 'href="agents.html"');
-    incluye(readme, 'href="https://github.com/camiicode/Chispa"');
-    noIncluye(readme, '.md"');
-    const manual = leer(dir, 'docs/manual.html');
-    incluye(manual, 'href="agents.html"');
-    incluye(manual, 'href="biblioteca.html"');
-    incluye(manual, 'href="especificacion.html"');
-    const agents = leer(dir, 'docs/agents.html');
-    incluye(agents, 'href="manual.html"');
-    incluye(agents, 'href="biblioteca.html"');
-    incluye(agents, 'href="api.html"');
-    incluye(agents, 'href="cli.html"');
-    incluye(agents, 'href="arquitectura.html"');
-    const contribuir = leer(dir, 'docs/contribuir.html');
-    incluye(contribuir, 'href="manual.html"');
-    incluye(contribuir, 'href="especificacion.html"');
-  });
+probar('la portada Astro presenta el lenguaje y enlaza IDE y documentación', () => {
+  const portada = leer('web/src/pages/index.astro');
+  incluye(portada, 'href="/ide/"');
+  incluye(portada, 'href="/docs/"');
+  incluye(portada, 'set:html={CODIGO_DEMO}');
+  incluye(portada, 'Una chispa enciende otra');
+  for (const p of PAGINAS) incluye(portada, 'slug: \'' + p.slug + '\'', 'portada sin tarjeta');
+  const config = leer('web/astro.config.mjs');
+  incluye(config, "from '@astrojs/starlight'");
+  incluye(config, 'customCss');
+});
 
-  probar('todos los enlaces internos apuntan a archivos generados', () => {
-    const malos = [];
-    for (const archivo of htmls(dir)) {
-      const html = fs.readFileSync(archivo, 'utf8');
-      const re = /<a [^>]*href="([^"]+)"/g;
-      let m;
-      while ((m = re.exec(html)) !== null) {
-        const href = m[1];
-        if (/^(https?:|mailto:|#)/i.test(href)) continue;
-        const limpio = href.split('#')[0];
-        if (limpio === '') continue;
-        const destino = path.resolve(path.dirname(archivo), limpio);
-        if (!fs.existsSync(destino)) malos.push(path.relative(dir, archivo) + ' → ' + href);
-      }
-      const srcs = /<script [^>]*src="([^"]+)"/g;
-      while ((m = srcs.exec(html)) !== null) {
-        const destino = path.resolve(path.dirname(archivo), m[1]);
-        if (!fs.existsSync(destino)) malos.push(path.relative(dir, archivo) + ' → script ' + m[1]);
-      }
-    }
-    if (malos.length) throw new Error('enlaces rotos: ' + malos.join(', '));
-  });
+probar('el flujo de Pages instala, construye y publica web/dist', () => {
+  const flujo = leer('.github/workflows/pages.yml');
+  incluye(flujo, 'working-directory: web');
+  incluye(flujo, 'npm ci');
+  incluye(flujo, 'npm run build');
+  incluye(flujo, 'path: web/dist');
+  incluye(flujo, 'npm test');
+});
 
-  probar('no versiona la carpeta generada', () => {
-    incluye(leer(path.join(__dirname), '.gitignore'), '_site/');
-  });
-} finally {
-  fs.rmSync(dir, { recursive: true, force: true });
-}
+probar('la raíz construye dist/ para Cloudflare Pages', () => {
+  const paquete = JSON.parse(leer('package.json'));
+  if (paquete.scripts.build !== 'node scripts/construir-sitio.cjs') throw new Error('falta el script build');
+  const script = leer('scripts/construir-sitio.cjs');
+  incluye(script, "path.join(WEB, 'dist')");
+  incluye(script, "path.join(RAIZ, 'dist')");
+  incluye(script, 'cpSync');
+  if (!/^dist\r?$/m.test(leer('.gitignore'))) throw new Error('dist/ no está ignorado');
+});
 
-function igualTexto(a, b) {
-  if (a !== b) throw new Error('los archivos no coinciden');
-}
+probar('no versiona lo generado por la sincronización', () => {
+  const ignorado = leer('.gitignore');
+  incluye(ignorado, 'web/src/content/docs/docs/');
+  incluye(ignorado, 'web/public/ide/');
+  if (fs.existsSync(path.join(RAIZ, 'scripts', 'sitio.js'))) throw new Error('queda el generador antiguo');
+});
 
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;

@@ -42,8 +42,8 @@ El **núcleo** es un único archivo, `lang.js`, sin dependencias. Se carga como 
 | `pruebas.js` | Pruebas unitarias del núcleo con un `io` de mentira que registra dibujos. |
 | `pruebas-cli.js` | Pruebas de integración: lanza la CLI como proceso y comprueba salida, errores y códigos de salida. |
 | `pruebas-docs.js` | Extrae los bloques `chispa` y `chispa-error` de la documentación y comprueba que se ejecutan o fallan como se anuncia. |
-| `pruebas-sitio.js` | Construye el sitio en una carpeta temporal y comprueba páginas, enlaces internos y ausencia de restos Markdown. |
-| `scripts/sitio.js` | Genera el sitio estático de GitHub Pages: copia el IDE e inyecta el botón «Documentación», convierte la documentación a HTML y reescribe los enlaces. |
+| `pruebas-sitio.js` | Comprueba la sincronización del sitio: páginas con frontmatter, IDE copiado, enlaces y flujo de Pages. |
+| `web/` | Sitio Astro + Starlight: portada promocional, IDE en `/ide/` y documentación en `/docs/`. `web/scripts/sincronizar.cjs` copia la documentación y el IDE; `web/scripts/verificar.cjs` revisa `web/dist/`. |
 | `package.json` | Metadatos, `bin`, versión y scripts de prueba. Sin dependencias. |
 | `.github/` | Integración continua (`workflows/ci.yml`), publicación en GitHub Pages (`workflows/pages.yml`) y plantillas de pull request e issues. |
 
@@ -130,13 +130,13 @@ Códigos de salida: `0` bien, `1` error de lectura/revisión/ejecución, `2` uso
 | `pruebas.js` | 30 grupos: aritmética, textos, lógica, control de flujo, funciones y cierres, listas, diccionarios, `para … en`, `intentar`/`atrapa`, matemáticas, dibujo con `io` de mentira, animación, errores con su línea, verificador, consistencia de listas públicas, ejemplos del IDE. |
 | `pruebas-cli.js` | 11 pruebas: versión frente a `package.json`, ayuda, orden desconocida, ejecución de los ejemplos `.chispa`, verificación, `--sin-verificar`, errores de ejecución, archivos inexistentes, argumentos incorrectos, REPL con estado y multilínea, animación en consola. Usa archivos temporales en el directorio del sistema y los borra. |
 | `pruebas-docs.js` | Extrae todos los bloques ```` ```chispa ```` y ```` ```chispa-error ```` de la documentación y comprueba que los primeros pasan el verificador y se ejecutan, y los segundos fallan. |
-| `pruebas-sitio.js` | Construye el sitio para GitHub Pages y comprueba que existen todas las páginas, que los enlaces internos apuntan a archivos generados y que la conversión de Markdown no deja restos. |
+| `pruebas-sitio.js` | Sincroniza la documentación con el sitio y comprueba el frontmatter, el IDE copiado, los enlaces reescritos, la portada, la barra lateral y el flujo de Pages. |
 
 `npm test` ejecuta las cuatro. La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node 20 y 24 para cada push a `dev`, `master`, `milestone/**`, `hotfix/**` y para cada pull request a `dev` o `master`. El flujo `.github/workflows/pages.yml` ejecuta `npm test`, genera el sitio y lo publica en GitHub Pages en cada push a `master`.
 
 ## Sitio web y GitHub Pages
 
-`scripts/sitio.js` es un generador estático sin dependencias. Convierte el subconjunto de Markdown que usa la documentación (encabezados, párrafos, listas anidadas, tablas, bloques de código, énfasis, código en línea y enlaces) a HTML con una plantilla común, copia el IDE en la raíz de `_site/` e inyecta el botón **Documentación** donde está el marcador `<!-- sitio:documentacion -->`. Todos los documentos se aplanan en `_site/docs/` y los enlaces relativos se reescriben (`.md` → `.html`).
+El sitio es un proyecto Astro con el tema de documentación Starlight, en `web/`. Astro y Starlight son dependencias de desarrollo: el núcleo y las pruebas no dependen de ellas. `web/scripts/sincronizar.cjs` lee la documentación del repositorio, le quita el `H1`, le añade `title` y `description`, reescribe los enlaces relativos a rutas del sitio y la copia a `web/src/content/docs/docs/` (rutas `/docs/<slug>/`). También copia el IDE a `web/public/ide/` y sustituye el marcador `<!-- sitio:documentacion -->` por el botón **Documentación**. La portada promocional es `web/src/pages/index.astro`; la barra lateral y los acentos viven en `web/astro.config.mjs` y `web/src/styles/starlight.css`. Starlight genera búsqueda, navegación y tema claro/oscuro sin JavaScript propio. La raíz expone `npm run build` (`scripts/construir-sitio.cjs`), que instala `web/`, compila y copia `web/dist/` a `dist/`; Cloudflare Pages usa esa orden y esa carpeta. GitHub Pages sigue publicando `web/dist/` desde Actions.
 
 El dominio personalizado (`lab.camiicode.dev`) vive en la configuración de Pages, no en el artefacto. Los detalles de uso, DNS y comprobación están en [sitio.md](sitio.md).
 
@@ -155,6 +155,8 @@ Los principios del lenguaje y los costes aceptados están en [especificacion.md]
 | Variables de bucle fijas y un ámbito por vuelta | Variable reutilizada del ámbito exterior | Evita errores de cierre típicos (`funcion() { devuelve i }` dentro de un bucle). |
 | Elevación de funciones declaradas | Solo ejecución secuencial | Permite llamar a una función antes de su línea y hace que el verificador y el intérprete coincidan. |
 | Verificador conservador incluido en `lang.js` | Análisis de tipos completo o linter externo | Detecta los errores más frecuentes sin falsos positivos y sin herramientas extra. |
+| Sitio con Astro + Starlight | Seguir con el generador propio sin dependencias | Portada promocional, búsqueda en la documentación y navegación listas para usar; el núcleo sigue sin dependencias. |
+| Documentación e IDE sincronizados al construir | Duplicar los Markdown y el IDE en `web/` | Una sola fuente de verdad; lo generado está en `.gitignore`. |
 | Listas de palabras clave y nativas exportadas | Duplicarlas en `ide.js` | Un solo lugar que mantener; el resaltado y el verificador no pueden quedarse desincronizados. |
 | Cero dependencias | Analizador, framework de pruebas o linter de terceros | Se instala y se entiende en segundos; las pruebas usan Node puro y `spawnSync`. |
 | `private: true` en `package.json` | Publicar en npm | Evita publicaciones accidentales mientras el lenguaje madura. |
