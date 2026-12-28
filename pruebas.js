@@ -358,11 +358,56 @@ probar('errores de la biblioteca ampliada', () => {
   deberiaFallar('inserta([1], -1, 2)', 'fuera de rango', 1);
   deberiaFallar('borra([1, 2], 9)', 'fuera de rango', 1);
   deberiaFallar('invierte(5)', 'espera un texto o una lista', 1);
-  deberiaFallar('contiene(5, 1)', 'espera un texto o una lista', 1);
+  deberiaFallar('contiene(5, 1)', 'espera un texto, una lista o un diccionario', 1);
   deberiaFallar('contiene("abc", 1)', 'debe ser un texto', 1);
   deberiaFallar('quita([1, 2], 0)', 'solo recibe 1 argumento', 1);
   deberiaFallar('ordena([1, 2], funcion(a, b) { devuelve "x" })', 'debe devolver un número', 1);
   deberiaFallar('ordena([1, "a"])', 'sin mezclar', 1);
+});
+
+probar('diccionarios: crear, leer, escribir y utilidades', () => {
+  const { io } = ejecutar([
+    'haz d = diccionario()',
+    'd["nombre"] = "Ana"',
+    'd["edad"] = 30',
+    'd["edad"] += 2',
+    'muestra(d["nombre"], d["edad"], largo(d), tipo(d))',
+    'muestra(contiene(d, "edad"), contiene(d, "otro"), claves(d), valores(d))',
+    'haz e = diccionario()',
+    'e["b"] = 2',
+    'e["a"] = [1, 2]',
+    'haz f = diccionario()',
+    'f["a"] = [1, 2]',
+    'f["b"] = 2',
+    'muestra(e, e == f, e == d)',
+    'muestra(quita(e, "b"), largo(e), claves(e))',
+    'd["hijos"] = [["Luis", 4]]',
+    'muestra(d["hijos"][0][1], contiene(d["hijos"], ["Luis", 4]))',
+    'd["x"] = 1',
+    'quita(d, "x")',
+    'muestra(contiene(d, "x"), d)',
+  ].join('\n'));
+  igual(io.salida, [
+    'Ana 32 2 diccionario',
+    'verdad mentira ["nombre", "edad"] ["Ana", 32]',
+    '{"b": 2, "a": [1, 2]} verdad mentira',
+    '2 1 ["a"]',
+    '4 verdad',
+    'mentira {"nombre": "Ana", "edad": 32, "hijos": [["Luis", 4]]}',
+  ]);
+});
+
+probar('errores de diccionarios', () => {
+  deberiaFallar('haz d = diccionario()\nmuestra(d["x"])', 'no tiene la clave "x"', 2);
+  deberiaFallar('haz d = diccionario()\nd["x"] = 1\nmuestra(d[1])', 'deben ser texto', 3);
+  deberiaFallar('haz d = diccionario()\nd[2] = 1', 'deben ser texto', 2);
+  deberiaFallar('haz d = diccionario()\nd["x"] += 1', 'no tiene la clave "x"', 2);
+  deberiaFallar('haz d = diccionario()\nquita(d, "x")', 'no tiene la clave "x"', 2);
+  deberiaFallar('quita(diccionario())', 'necesita la clave', 1);
+  deberiaFallar('claves([1])', 'debe ser un diccionario', 1);
+  deberiaFallar('valores(1)', 'debe ser un diccionario', 1);
+  deberiaFallar('diccionario(1)', 'espera 0 argumentos y recibió 1', 1);
+  deberiaFallar('haz d = diccionario()\nmuestra(d + d)', 'No puedo sumar diccionario', 2);
 });
 
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');

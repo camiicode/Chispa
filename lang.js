@@ -449,6 +449,7 @@
     if (typeof v === 'string') return 'texto';
     if (typeof v === 'boolean') return 'booleano';
     if (Array.isArray(v)) return 'lista';
+    if (v instanceof Map) return 'diccionario';
     if (v instanceof Funcion || (v && v.nativo)) return 'función';
     return 'desconocido';
   }
@@ -474,6 +475,7 @@
     if (typeof v === 'string') return enLista ? JSON.stringify(v) : v;
     if (typeof v === 'boolean') return v ? 'verdad' : 'mentira';
     if (Array.isArray(v)) return '[' + v.map(function (x) { return aTexto(x, true); }).join(', ') + ']';
+    if (v instanceof Map) return '{' + Array.from(v, function (par) { return JSON.stringify(par[0]) + ': ' + aTexto(par[1], true); }).join(', ') + '}';
     if (v instanceof Funcion) return '<función ' + (v.nombre || 'anónima') + '>';
     if (v && v.nativo) return '<función ' + v.nombre + '>';
     return String(v);
@@ -485,6 +487,11 @@
     if (Array.isArray(a) && Array.isArray(b)) {
       if (a.length !== b.length) return false;
       for (let k = 0; k < a.length; k++) if (!iguales(a[k], b[k])) return false;
+      return true;
+    }
+    if (a instanceof Map && b instanceof Map) {
+      if (a.size !== b.size) return false;
+      for (const par of a) { if (!b.has(par[0]) || !iguales(par[1], b.get(par[0]))) return false; }
       return true;
     }
     return false;
@@ -530,6 +537,29 @@
     hasta = Math.min(Math.max(hasta, 0), n);
     if (hasta <= desde) return [];
     return elementos.slice(desde, hasta);
+  }
+
+  function claveDeDiccionario(clave, linea) {
+    if (typeof clave !== 'string') {
+      throw new ErrorChispa(`Las claves de un diccionario deben ser texto (recibí ${tipoDe(clave)})`, linea);
+    }
+    return clave;
+  }
+
+  function leerClave(mapa, clave, linea) {
+    const k = claveDeDiccionario(clave, linea);
+    if (!mapa.has(k)) {
+      throw new ErrorChispa(`El diccionario no tiene la clave "${k}". Usa contiene(diccionario, "${k}") para comprobarlo`, linea);
+    }
+    return mapa.get(k);
+  }
+
+  function comoDiccionario(nombre, args, i, linea) {
+    const v = args[i];
+    if (!(v instanceof Map)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un diccionario (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
   }
 
   function revisarArgs(nombre, args, min, max, linea) {
@@ -756,7 +786,17 @@
         return;
       }
       const coleccion = this.evaluar(s.objetivo.objeto, env);
-      if (!Array.isArray(coleccion)) throw new ErrorChispa(`Solo puedo asignar dentro de una lista, no de un ${tipoDe(coleccion)}`, s.linea);
+      if (coleccion instanceof Map) {
+        const clave = claveDeDiccionario(this.evaluar(s.objetivo.indice, env), s.linea);
+        let viejo = null;
+        if (s.op !== '=') {
+          if (!coleccion.has(clave)) throw new ErrorChispa(`El diccionario no tiene la clave "${clave}"`, s.linea);
+          viejo = coleccion.get(clave);
+        }
+        coleccion.set(clave, aplicar(viejo, this.evaluar(s.valor, env)));
+        return;
+      }
+      if (!Array.isArray(coleccion)) throw new ErrorChispa(`Solo puedo asignar dentro de una lista o un diccionario, no de un ${tipoDe(coleccion)}`, s.linea);
       const idx = this.indiceValido(coleccion, this.evaluar(s.objetivo.indice, env), s.linea);
       const viejo = s.op === '=' ? null : coleccion[idx];
       coleccion[idx] = aplicar(viejo, this.evaluar(s.valor, env));
@@ -830,6 +870,7 @@
           const objeto = this.evaluar(e.objeto, env);
           const idx = this.evaluar(e.indice, env);
           if (Array.isArray(objeto)) return objeto[this.indiceValido(objeto, idx, e.linea)];
+          if (objeto instanceof Map) return leerClave(objeto, idx, e.linea);
           if (typeof objeto === 'string') {
             const letras = Array.from(objeto);
             return letras[this.indiceValido(letras, idx, e.linea)];
@@ -923,7 +964,8 @@
         const v = a[0];
         if (typeof v === 'string') return Array.from(v).length;
         if (Array.isArray(v)) return v.length;
-        throw new ErrorChispa(`"largo" espera un texto o una lista, no un ${tipoDe(v)}`, l);
+        if (v instanceof Map) return v.size;
+        throw new ErrorChispa(`"largo" espera un texto, una lista o un diccionario, no un ${tipoDe(v)}`, l);
       });
       yo.nativo('mayus', (a, _i, l) => { revisarArgs('mayus', a, 1, 1, l); return cad('mayus', a, 0, l).toUpperCase(); });
       yo.nativo('minus', (a, _i, l) => { revisarArgs('minus', a, 1, 1, l); return cad('minus', a, 0, l).toLowerCase(); });
@@ -941,7 +983,8 @@
         const coleccion = a[0];
         if (typeof coleccion === 'string') return coleccion.includes(cad('contiene', a, 1, l));
         if (Array.isArray(coleccion)) return coleccion.some((x) => iguales(x, a[1]));
-        throw new ErrorChispa(`"contiene" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+        if (coleccion instanceof Map) return coleccion.has(claveDeDiccionario(a[1], l));
+        throw new ErrorChispa(`"contiene" espera un texto, una lista o un diccionario, no un ${tipoDe(coleccion)}`, l);
       });
       yo.nativo('busca', (a, _i, l) => {
         revisarArgs('busca', a, 2, 2, l);
@@ -993,6 +1036,15 @@
       });
       yo.nativo('quita', (a, _i, l) => {
         revisarArgs('quita', a, 1, 2, l);
+        const coleccion = a[0];
+        if (coleccion instanceof Map) {
+          if (a.length < 2) throw new ErrorChispa('"quita" con un diccionario necesita la clave: quita(diccionario, "clave")', l);
+          const clave = claveDeDiccionario(a[1], l);
+          if (!coleccion.has(clave)) throw new ErrorChispa(`El diccionario no tiene la clave "${clave}"`, l);
+          const valor = coleccion.get(clave);
+          coleccion.delete(clave);
+          return valor;
+        }
         const xs = comoLista('quita', a, 0, l);
         if (a.length > 1) throw new ErrorChispa('"quita" con una lista solo recibe 1 argumento. Para borrar por índice usa borra(lista, indice)', l);
         return xs.length ? xs.pop() : null;
@@ -1071,6 +1123,20 @@
         return acc;
       });
       yo.nativo('tipo', (a, _i, l) => { revisarArgs('tipo', a, 1, 1, l); return tipoDe(a[0]); });
+
+      /* diccionarios */
+      yo.nativo('diccionario', (a, _i, l) => {
+        revisarArgs('diccionario', a, 0, 0, l);
+        return new Map();
+      });
+      yo.nativo('claves', (a, _i, l) => {
+        revisarArgs('claves', a, 1, 1, l);
+        return Array.from(comoDiccionario('claves', a, 0, l).keys());
+      });
+      yo.nativo('valores', (a, _i, l) => {
+        revisarArgs('valores', a, 1, 1, l);
+        return Array.from(comoDiccionario('valores', a, 0, l).values());
+      });
 
       /* dibujo */
       yo.nativo('fondo', (a, _i, l) => {
