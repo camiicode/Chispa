@@ -1,0 +1,171 @@
+/* Chispa ✦ — pruebas de integración de la CLI y de los ejemplos .chispa.
+   Se ejecutan con: node pruebas-cli.js */
+'use strict';
+
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Chispa = require('./lang.js');
+
+const RAIZ = __dirname;
+const CLI = path.join(RAIZ, 'bin', 'chispa.js');
+const PAQUETE = require('./package.json');
+
+let fallos = 0;
+let total = 0;
+
+function correr(args, opciones) {
+  return spawnSync(process.execPath, [CLI].concat(args), Object.assign({ cwd: RAIZ, encoding: 'utf8' }, opciones || {}));
+}
+
+function unir(r) {
+  return 'estado=' + r.status + ' stdout=' + JSON.stringify(r.stdout) + ' stderr=' + JSON.stringify(r.stderr);
+}
+
+function probar(nombre, fn) {
+  total++;
+  try {
+    fn();
+    console.log('  ✓ ' + nombre);
+  } catch (e) {
+    fallos++;
+    console.log('  ✗ ' + nombre + '\n      ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+function igual(real, esperado, pista) {
+  const a = JSON.stringify(real);
+  const b = JSON.stringify(esperado);
+  if (a !== b) throw new Error((pista ? pista + ': ' : '') + 'esperaba ' + b + ' y obtuve ' + a);
+}
+
+function incluye(texto, parte, pista) {
+  if (!texto.includes(parte)) throw new Error((pista ? pista + ': ' : '') + 'esperaba que incluyera ' + JSON.stringify(parte) + ' en ' + JSON.stringify(texto));
+}
+
+function noIncluye(texto, parte) {
+  if (texto.includes(parte)) throw new Error('no esperaba ' + JSON.stringify(parte) + ' en ' + JSON.stringify(texto));
+}
+
+function conTemporales(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chispa-'));
+  try { fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+console.log('\nChispa ' + Chispa.VERSION + ' — pruebas de la CLI\n');
+
+probar('la versión coincide con package.json y con --version', () => {
+  igual(PAQUETE.version, Chispa.VERSION);
+  const r = correr(['--version']);
+  igual(r.status, 0, unir(r));
+  igual(r.stdout.trim(), Chispa.VERSION);
+});
+
+probar('ayuda y orden desconocida', () => {
+  const ayuda = correr(['ayuda']);
+  igual(ayuda.status, 0, unir(ayuda));
+  incluye(ayuda.stdout, 'chispa ejecutar');
+  incluye(ayuda.stdout, 'chispa verificar');
+  const sinArgs = correr([]);
+  igual(sinArgs.status, 0, unir(sinArgs));
+  incluye(sinArgs.stdout, 'Uso:');
+  const mala = correr(['volar']);
+  igual(mala.status, 2, unir(mala));
+  incluye(mala.stderr, 'No conozco la orden "volar"');
+});
+
+probar('ejecuta un programa y muestra su salida', () => {
+  const r = correr(['ejecutar', 'ejemplos/hola.chispa']);
+  igual(r.status, 0, unir(r));
+  igual(r.stdout.trim(), '¡Hola, mundo!');
+});
+
+probar('todos los ejemplos .chispa pasan la revisión y se ejecutan', () => {
+  const dir = path.join(RAIZ, 'ejemplos');
+  const archivos = fs.readdirSync(dir).filter((f) => f.endsWith('.chispa')).sort();
+  if (archivos.length < 4) throw new Error('faltan ejemplos en ejemplos/');
+  for (const nombre of archivos) {
+    const rel = path.join('ejemplos', nombre);
+    const v = correr(['verificar', rel]);
+    igual(v.status, 0, nombre + ': ' + unir(v));
+    incluye(v.stdout, 'sin problemas');
+    const e = correr(['ejecutar', rel]);
+    igual(e.status, 0, nombre + ': ' + unir(e));
+  }
+});
+
+probar('verificar señala errores estáticos sin ejecutar', () => conTemporales((dir) => {
+  const archivo = path.join(dir, 'malo.chispa');
+  fs.writeFileSync(archivo, 'haz x = 1\nmuestra(z)\n', 'utf8');
+  const r = correr(['verificar', archivo]);
+  igual(r.status, 1, unir(r));
+  incluye(r.stderr, 'línea 2');
+  incluye(r.stderr, 'No existe la variable "z"');
+  noIncluye(r.stdout, 'sin problemas');
+}));
+
+probar('ejecutar se detiene si la revisión encuentra errores (--sin-verificar lo evita)', () => conTemporales((dir) => {
+  const archivo = path.join(dir, 'malo.chispa');
+  fs.writeFileSync(archivo, 'muestra("antes")\nmuestra(z)\n', 'utf8');
+  const r = correr(['ejecutar', archivo]);
+  igual(r.status, 1, unir(r));
+  incluye(r.stderr, 'No existe la variable "z"');
+  noIncluye(r.stdout, 'antes');
+  const forzado = correr(['ejecutar', '--sin-verificar', archivo]);
+  igual(forzado.status, 1, unir(forzado));
+  incluye(forzado.stdout, 'antes');
+  incluye(forzado.stderr, 'línea 2');
+}));
+
+probar('informa errores en tiempo de ejecución con su línea', () => conTemporales((dir) => {
+  const archivo = path.join(dir, 'division.chispa');
+  fs.writeFileSync(archivo, 'haz a = 1\nhaz b = 0\nmuestra(a / b)\n', 'utf8');
+  const r = correr(['ejecutar', archivo]);
+  igual(r.status, 1, unir(r));
+  incluye(r.stderr, 'línea 3');
+  incluye(r.stderr, 'dividir entre cero');
+}));
+
+probar('archivos inexistentes y argumentos incorrectos', () => conTemporales((dir) => {
+  const noExiste = path.join(dir, 'no-existe.chispa');
+  const r = correr(['ejecutar', noExiste]);
+  igual(r.status, 1, unir(r));
+  incluye(r.stderr, 'No puedo leer');
+  incluye(r.stderr, 'el archivo no existe');
+  const v = correr(['verificar', noExiste]);
+  igual(v.status, 1, unir(v));
+  incluye(v.stderr, 'No puedo leer');
+  const sinArchivo = correr(['ejecutar']);
+  igual(sinArchivo.status, 2, unir(sinArchivo));
+  incluye(sinArchivo.stderr, 'Uso: chispa ejecutar');
+  const verificarSinArchivo = correr(['verificar']);
+  igual(verificarSinArchivo.status, 2, unir(verificarSinArchivo));
+  incluye(verificarSinArchivo.stderr, 'Uso: chispa verificar');
+}));
+
+probar('el REPL conserva las variables y admite bloques de varias líneas', () => {
+  const r = correr(['repl'], { input: 'haz x = 2\nmuestra(x * 21)\nfuncion doble(n) {\ndevuelve n * 2\n}\nmuestra(doble(4))\nsalir\n' });
+  igual(r.status, 0, unir(r));
+  incluye(r.stdout, '42');
+  incluye(r.stdout, '8');
+  incluye(r.stdout, 'Chispa ' + Chispa.VERSION);
+});
+
+probar('el REPL informa errores y sigue funcionando', () => {
+  const r = correr(['repl'], { input: 'muestra(zz)\nmuestra("sigo")\nsalir\n' });
+  igual(r.status, 0, unir(r));
+  incluye(r.stderr, 'No existe la variable "zz"');
+  incluye(r.stdout, 'sigo');
+});
+
+probar('en la consola, animar pinta un cuadro y el dibujo no falla', () => conTemporales((dir) => {
+  const archivo = path.join(dir, 'animado.chispa');
+  fs.writeFileSync(archivo, 'animar(funcion(t) {\n  fondo("#000")\n  circulo(10, 20, 5, "#fff")\n  muestra("cuadro en t=" + t)\n})\n', 'utf8');
+  const r = correr(['ejecutar', archivo]);
+  igual(r.status, 0, unir(r));
+  igual(r.stdout.trim(), 'cuadro en t=0');
+}));
+
+console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
+if (fallos > 0) process.exitCode = 1;

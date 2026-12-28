@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0';
+  const VERSION = '1.1.0';
 
   class ErrorChispa extends Error {
     constructor(mensaje, linea) {
@@ -23,17 +23,29 @@
   }
 
   /* ============ 1. ANALIZADOR LÉXICO ============ */
-  const PALABRAS = new Set([
+  const PALABRAS_CLAVE = [
     'haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en',
-    'funcion', 'devuelve', 'rompe', 'sigue', 'y', 'o', 'no', 'verdad', 'mentira', 'nada',
-  ]);
+    'funcion', 'devuelve', 'rompe', 'sigue', 'intentar', 'atrapa', 'y', 'o', 'no',
+  ];
+  const LITERALES = ['verdad', 'mentira', 'nada'];
+  const PALABRAS = new Set(PALABRAS_CLAVE.concat(LITERALES));
+  const NATIVAS = [
+    'muestra', 'error',
+    'raiz', 'abs', 'sen', 'cos', 'tan', 'piso', 'techo', 'redondea', 'min', 'max', 'aleatorio', 'limita',
+    'largo', 'mayus', 'minus', 'recorta', 'divide', 'letras', 'cadena', 'contiene', 'busca', 'reemplaza', 'trozo', 'invierte',
+    'une', 'agrega', 'quita', 'inserta', 'borra', 'suma', 'rango', 'ordena', 'mapea', 'filtra', 'acumula', 'tipo',
+    'diccionario', 'claves', 'valores',
+    'fondo', 'rect', 'circulo', 'aro', 'brillo', 'linea', 'poligono', 'camino', 'texto', 'color',
+    'animar', 'detener',
+  ];
+  const CONSTANTES = ['pi', 'tau', 'ancho', 'alto'];
   const OPERADORES = [
     '**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..',
     '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ',',
   ];
   const RE_LETRA = /[\p{L}_]/u;
   const RE_ALNUM = /[\p{L}\p{N}_]/u;
-  const RE_NUMERO = /^\d+(?:\.\d+)?/;
+  const RE_NUMERO = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
   const ESCAPES = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\', '{': '{', '}': '}' };
 
   function lexear(codigo) {
@@ -201,12 +213,15 @@
           case 'para': {
             this.avanzar();
             const nombre = this.exigir('id', undefined, 'Después de "para" va un nombre').valor;
-            this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para i en 0..10 { … })');
-            const desde = this.expresion();
-            this.exigir('op', '..', 'Esperaba ".." para formar el rango (ejemplo: 0..10)');
-            const hasta = this.expresion();
+            this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para x en lista { … } o para i en 0..10 { … })');
+            const primera = this.expresion();
+            if (this.comer('op', '..')) {
+              const hasta = this.expresion();
+              const cuerpo = this.bloque();
+              return { tipo: 'para', nombre, desde: primera, hasta, cuerpo, linea: t.linea };
+            }
             const cuerpo = this.bloque();
-            return { tipo: 'para', nombre, desde, hasta, cuerpo, linea: t.linea };
+            return { tipo: 'paraCada', nombre, coleccion: primera, cuerpo, linea: t.linea };
           }
           case 'funcion': {
             if (this.mirar(1).tipo === 'id') {
@@ -226,6 +241,15 @@
           }
           case 'rompe': this.avanzar(); return { tipo: 'rompe', linea: t.linea };
           case 'sigue': this.avanzar(); return { tipo: 'sigue', linea: t.linea };
+          case 'intentar': {
+            this.avanzar();
+            const cuerpo = this.bloque();
+            this.exigir('kw', 'atrapa', 'Después del bloque de "intentar" va "atrapa" (ejemplo: intentar { … } atrapa e { … })');
+            let nombre = null;
+            if (this.es('id')) nombre = this.avanzar().valor;
+            const atrapar = this.bloque();
+            return { tipo: 'intentar', cuerpo, nombre, atrapar, linea: t.linea };
+          }
         }
       }
       const expr = this.expresion();
@@ -238,7 +262,9 @@
         return { tipo: 'asigna', objetivo: expr, op, valor, linea: expr.linea };
       }
       let sentencia = { tipo: 'expresion', expr, linea: expr.linea };
-      if (this.esKw('si')) {
+      /* El "si" al final solo cuenta si está en la misma línea que la expresión;
+         un "si" al principio de una línea es siempre una sentencia "si". */
+      if (this.esKw('si') && this.ts[this.p - 1].linea === this.actual().linea) {
         this.avanzar();
         const cond = this.expresion();
         sentencia = { tipo: 'si', cond, entonces: [sentencia], sino: [], linea: expr.linea };
@@ -449,6 +475,7 @@
     if (typeof v === 'string') return 'texto';
     if (typeof v === 'boolean') return 'booleano';
     if (Array.isArray(v)) return 'lista';
+    if (v instanceof Map) return 'diccionario';
     if (v instanceof Funcion || (v && v.nativo)) return 'función';
     return 'desconocido';
   }
@@ -474,6 +501,7 @@
     if (typeof v === 'string') return enLista ? JSON.stringify(v) : v;
     if (typeof v === 'boolean') return v ? 'verdad' : 'mentira';
     if (Array.isArray(v)) return '[' + v.map(function (x) { return aTexto(x, true); }).join(', ') + ']';
+    if (v instanceof Map) return '{' + Array.from(v, function (par) { return JSON.stringify(par[0]) + ': ' + aTexto(par[1], true); }).join(', ') + '}';
     if (v instanceof Funcion) return '<función ' + (v.nombre || 'anónima') + '>';
     if (v && v.nativo) return '<función ' + v.nombre + '>';
     return String(v);
@@ -485,6 +513,11 @@
     if (Array.isArray(a) && Array.isArray(b)) {
       if (a.length !== b.length) return false;
       for (let k = 0; k < a.length; k++) if (!iguales(a[k], b[k])) return false;
+      return true;
+    }
+    if (a instanceof Map && b instanceof Map) {
+      if (a.size !== b.size) return false;
+      for (const par of a) { if (!b.has(par[0]) || !iguales(par[1], b.get(par[0]))) return false; }
       return true;
     }
     return false;
@@ -522,6 +555,39 @@
   }
 
   /* ============ 5. VALIDACIÓN DE ARGUMENTOS ============ */
+  function recortarRango(elementos, inicio, fin) {
+    const n = elementos.length;
+    let desde = inicio < 0 ? n + inicio : inicio;
+    let hasta = fin === undefined ? n : (fin < 0 ? n + fin : fin);
+    desde = Math.min(Math.max(desde, 0), n);
+    hasta = Math.min(Math.max(hasta, 0), n);
+    if (hasta <= desde) return [];
+    return elementos.slice(desde, hasta);
+  }
+
+  function claveDeDiccionario(clave, linea) {
+    if (typeof clave !== 'string') {
+      throw new ErrorChispa(`Las claves de un diccionario deben ser texto (recibí ${tipoDe(clave)})`, linea);
+    }
+    return clave;
+  }
+
+  function leerClave(mapa, clave, linea) {
+    const k = claveDeDiccionario(clave, linea);
+    if (!mapa.has(k)) {
+      throw new ErrorChispa(`El diccionario no tiene la clave "${k}". Usa contiene(diccionario, "${k}") para comprobarlo`, linea);
+    }
+    return mapa.get(k);
+  }
+
+  function comoDiccionario(nombre, args, i, linea) {
+    const v = args[i];
+    if (!(v instanceof Map)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un diccionario (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
   function revisarArgs(nombre, args, min, max, linea) {
     max = max === undefined ? min : max;
     if (args.length < min || args.length > max) {
@@ -545,6 +611,14 @@
     const v = args[i];
     if (typeof v !== 'string') {
       throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un texto (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function entero(nombre, args, i, linea) {
+    const v = args[i];
+    if (typeof v !== 'number' || !Number.isInteger(v)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un número entero (recibió ${tipoDe(v)})`, linea);
     }
     return v;
   }
@@ -625,7 +699,8 @@
       this.pasos = 0; this.profundidad = 0; this.bucle = 0;
       this.actualizarMedidas();
       try {
-        for (const s of ast.cuerpo) this.ejecutarSentencia(s, this.global);
+        this.declararFunciones(ast.cuerpo, this.global);
+        for (const s of ast.cuerpo) { if (s.tipo !== 'funcion') this.ejecutarSentencia(s, this.global); }
       } catch (e) {
         if (e instanceof SenalDevolver) throw new ErrorChispa('"devuelve" solo funciona dentro de una función', this.linea);
         if (e instanceof SenalRomper) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', this.linea);
@@ -636,7 +711,32 @@
     }
 
     ejecutarBloque(lista, env) {
-      for (const s of lista) this.ejecutarSentencia(s, env);
+      this.declararFunciones(lista, env);
+      for (const s of lista) { if (s.tipo !== 'funcion') this.ejecutarSentencia(s, env); }
+    }
+
+    /* Las funciones declaradas con nombre se definen al entrar en el bloque. */
+    declararFunciones(lista, env) {
+      for (const s of lista) {
+        if (s.tipo === 'funcion') env.definir(s.nombre, new Funcion(s.nombre, s.params, s.cuerpo, env), true, s.linea);
+      }
+    }
+
+    /* Ejecuta un bucle: `total` vueltas, con la variable del bucle fija en cada una. */
+    ejecutarBucle(total, valorEn, cuerpo, nombre, env, linea) {
+      this.bucle++;
+      try {
+        for (let k = 0; k < total; k++) {
+          this.paso(linea);
+          const dentro = new Entorno(env);
+          if (nombre) dentro.definir(nombre, valorEn(k), true, linea);
+          try { this.ejecutarBloque(cuerpo, dentro); }
+          catch (e) {
+            if (e instanceof SenalRomper) break;
+            if (!(e instanceof SenalSeguir)) throw e;
+          }
+        }
+      } finally { this.bucle--; }
     }
 
     ejecutarSentencia(s, env) {
@@ -671,39 +771,26 @@
         case 'repite': {
           const veces = this.evaluar(s.veces, env);
           if (typeof veces !== 'number' || !Number.isFinite(veces)) throw new ErrorChispa('"repite" espera un número entero de veces', s.linea);
-          const total = Math.floor(veces);
-          this.bucle++;
-          try {
-            for (let k = 0; k < total; k++) {
-              this.paso(s.linea);
-              const dentro = new Entorno(env);
-              if (s.nombre) dentro.definir(s.nombre, k, true, s.linea);
-              try { this.ejecutarBloque(s.cuerpo, dentro); }
-              catch (e) {
-                if (e instanceof SenalRomper) break;
-                if (!(e instanceof SenalSeguir)) throw e;
-              }
-            }
-          } finally { this.bucle--; }
+          this.ejecutarBucle(Math.floor(veces), (k) => k, s.cuerpo, s.nombre, env, s.linea);
           return;
         }
         case 'para': {
           const desde = this.evaluar(s.desde, env);
           const hasta = this.evaluar(s.hasta, env);
           if (typeof desde !== 'number' || typeof hasta !== 'number') throw new ErrorChispa('"para" espera dos números en el rango (ejemplo: 0..10)', s.linea);
-          this.bucle++;
-          try {
-            for (let k = Math.ceil(desde); k < hasta; k++) {
-              this.paso(s.linea);
-              const dentro = new Entorno(env);
-              dentro.definir(s.nombre, k, true, s.linea);
-              try { this.ejecutarBloque(s.cuerpo, dentro); }
-              catch (e) {
-                if (e instanceof SenalRomper) break;
-                if (!(e instanceof SenalSeguir)) throw e;
-              }
-            }
-          } finally { this.bucle--; }
+          const base = Math.ceil(desde);
+          const total = Math.max(0, Math.ceil(hasta) - base);
+          this.ejecutarBucle(total, (k) => base + k, s.cuerpo, s.nombre, env, s.linea);
+          return;
+        }
+        case 'paraCada': {
+          const coleccion = this.evaluar(s.coleccion, env);
+          let elementos;
+          if (Array.isArray(coleccion)) elementos = coleccion.slice();
+          else if (typeof coleccion === 'string') elementos = Array.from(coleccion);
+          else if (coleccion instanceof Map) elementos = Array.from(coleccion.keys());
+          else throw new ErrorChispa('"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)', s.linea);
+          this.ejecutarBucle(elementos.length, (k) => elementos[k], s.cuerpo, s.nombre, env, s.linea);
           return;
         }
         case 'funcion':
@@ -717,6 +804,20 @@
         case 'sigue':
           if (this.bucle === 0) throw new ErrorChispa('"sigue" solo funciona dentro de un bucle', s.linea);
           throw new SenalSeguir();
+        case 'intentar': {
+          try {
+            this.ejecutarBloque(s.cuerpo, new Entorno(env));
+          } catch (e) {
+            if (!(e instanceof ErrorChispa)) throw e;
+            const datos = new Map();
+            datos.set('mensaje', e.message);
+            datos.set('linea', e.linea);
+            const dentro = new Entorno(env);
+            if (s.nombre) dentro.definir(s.nombre, datos, true, s.linea);
+            this.ejecutarBloque(s.atrapar, dentro);
+          }
+          return;
+        }
         case 'asigna':
           this.ejecutarAsignacion(s, env);
           return;
@@ -738,7 +839,17 @@
         return;
       }
       const coleccion = this.evaluar(s.objetivo.objeto, env);
-      if (!Array.isArray(coleccion)) throw new ErrorChispa(`Solo puedo asignar dentro de una lista, no de un ${tipoDe(coleccion)}`, s.linea);
+      if (coleccion instanceof Map) {
+        const clave = claveDeDiccionario(this.evaluar(s.objetivo.indice, env), s.linea);
+        let viejo = null;
+        if (s.op !== '=') {
+          if (!coleccion.has(clave)) throw new ErrorChispa(`El diccionario no tiene la clave "${clave}"`, s.linea);
+          viejo = coleccion.get(clave);
+        }
+        coleccion.set(clave, aplicar(viejo, this.evaluar(s.valor, env)));
+        return;
+      }
+      if (!Array.isArray(coleccion)) throw new ErrorChispa(`Solo puedo asignar dentro de una lista o un diccionario, no de un ${tipoDe(coleccion)}`, s.linea);
       const idx = this.indiceValido(coleccion, this.evaluar(s.objetivo.indice, env), s.linea);
       const viejo = s.op === '=' ? null : coleccion[idx];
       coleccion[idx] = aplicar(viejo, this.evaluar(s.valor, env));
@@ -812,6 +923,7 @@
           const objeto = this.evaluar(e.objeto, env);
           const idx = this.evaluar(e.indice, env);
           if (Array.isArray(objeto)) return objeto[this.indiceValido(objeto, idx, e.linea)];
+          if (objeto instanceof Map) return leerClave(objeto, idx, e.linea);
           if (typeof objeto === 'string') {
             const letras = Array.from(objeto);
             return letras[this.indiceValido(letras, idx, e.linea)];
@@ -868,6 +980,10 @@
       yo.nativo('muestra', (args) => {
         yo.io.imprimir(args.map((a) => aTexto(a)).join(' '));
       });
+      yo.nativo('error', (a, _i, l) => {
+        revisarArgs('error', a, 1, 1, l);
+        throw new ErrorChispa(cad('error', a, 0, l), l);
+      });
 
       /* matemáticas */
       yo.nativo('raiz', (a, _i, l) => {
@@ -905,7 +1021,8 @@
         const v = a[0];
         if (typeof v === 'string') return Array.from(v).length;
         if (Array.isArray(v)) return v.length;
-        throw new ErrorChispa(`"largo" espera un texto o una lista, no un ${tipoDe(v)}`, l);
+        if (v instanceof Map) return v.size;
+        throw new ErrorChispa(`"largo" espera un texto, una lista o un diccionario, no un ${tipoDe(v)}`, l);
       });
       yo.nativo('mayus', (a, _i, l) => { revisarArgs('mayus', a, 1, 1, l); return cad('mayus', a, 0, l).toUpperCase(); });
       yo.nativo('minus', (a, _i, l) => { revisarArgs('minus', a, 1, 1, l); return cad('minus', a, 0, l).toLowerCase(); });
@@ -918,6 +1035,49 @@
       });
       yo.nativo('letras', (a, _i, l) => { revisarArgs('letras', a, 1, 1, l); return Array.from(cad('letras', a, 0, l)); });
       yo.nativo('cadena', (a, _i, l) => { revisarArgs('cadena', a, 1, 1, l); return aTexto(a[0]); });
+      yo.nativo('contiene', (a, _i, l) => {
+        revisarArgs('contiene', a, 2, 2, l);
+        const coleccion = a[0];
+        if (typeof coleccion === 'string') return coleccion.includes(cad('contiene', a, 1, l));
+        if (Array.isArray(coleccion)) return coleccion.some((x) => iguales(x, a[1]));
+        if (coleccion instanceof Map) return coleccion.has(claveDeDiccionario(a[1], l));
+        throw new ErrorChispa(`"contiene" espera un texto, una lista o un diccionario, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('busca', (a, _i, l) => {
+        revisarArgs('busca', a, 2, 2, l);
+        const coleccion = a[0];
+        if (typeof coleccion === 'string') {
+          const parte = cad('busca', a, 1, l);
+          const hallado = coleccion.indexOf(parte);
+          return hallado < 0 ? -1 : Array.from(coleccion.slice(0, hallado)).length;
+        }
+        if (Array.isArray(coleccion)) return coleccion.findIndex((x) => iguales(x, a[1]));
+        throw new ErrorChispa(`"busca" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('reemplaza', (a, _i, l) => {
+        revisarArgs('reemplaza', a, 3, 3, l);
+        const texto = cad('reemplaza', a, 0, l);
+        const buscado = cad('reemplaza', a, 1, l);
+        const cambio = cad('reemplaza', a, 2, l);
+        if (buscado === '') throw new ErrorChispa('"reemplaza" necesita un texto a buscar que no esté vacío', l);
+        return texto.split(buscado).join(cambio);
+      });
+      yo.nativo('trozo', (a, _i, l) => {
+        revisarArgs('trozo', a, 2, 3, l);
+        const coleccion = a[0];
+        const inicio = entero('trozo', a, 1, l);
+        const fin = a.length > 2 ? entero('trozo', a, 2, l) : undefined;
+        if (typeof coleccion === 'string') return recortarRango(Array.from(coleccion), inicio, fin).join('');
+        if (Array.isArray(coleccion)) return recortarRango(coleccion, inicio, fin);
+        throw new ErrorChispa(`"trozo" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('invierte', (a, _i, l) => {
+        revisarArgs('invierte', a, 1, 1, l);
+        const v = a[0];
+        if (typeof v === 'string') return Array.from(v).reverse().join('');
+        if (Array.isArray(v)) return v.slice().reverse();
+        throw new ErrorChispa(`"invierte" espera un texto o una lista, no un ${tipoDe(v)}`, l);
+      });
 
       /* listas */
       yo.nativo('une', (a, _i, l) => {
@@ -932,9 +1092,35 @@
         return null;
       });
       yo.nativo('quita', (a, _i, l) => {
-        revisarArgs('quita', a, 1, 1, l);
+        revisarArgs('quita', a, 1, 2, l);
+        const coleccion = a[0];
+        if (coleccion instanceof Map) {
+          if (a.length < 2) throw new ErrorChispa('"quita" con un diccionario necesita la clave: quita(diccionario, "clave")', l);
+          const clave = claveDeDiccionario(a[1], l);
+          if (!coleccion.has(clave)) throw new ErrorChispa(`El diccionario no tiene la clave "${clave}"`, l);
+          const valor = coleccion.get(clave);
+          coleccion.delete(clave);
+          return valor;
+        }
         const xs = comoLista('quita', a, 0, l);
+        if (a.length > 1) throw new ErrorChispa('"quita" con una lista solo recibe 1 argumento. Para borrar por índice usa borra(lista, indice)', l);
         return xs.length ? xs.pop() : null;
+      });
+      yo.nativo('inserta', (a, _i, l) => {
+        revisarArgs('inserta', a, 3, 3, l);
+        const xs = comoLista('inserta', a, 0, l);
+        const idx = entero('inserta', a, 1, l);
+        if (idx < 0 || idx > xs.length) {
+          throw new ErrorChispa(`"inserta": índice ${idx} fuera de rango (vale de 0 a ${xs.length})`, l);
+        }
+        xs.splice(idx, 0, a[2]);
+        return null;
+      });
+      yo.nativo('borra', (a, _i, l) => {
+        revisarArgs('borra', a, 2, 2, l);
+        const xs = comoLista('borra', a, 0, l);
+        const idx = yo.indiceValido(xs, a[1], l);
+        return xs.splice(idx, 1)[0];
       });
       yo.nativo('suma', (a, _i, l) => {
         revisarArgs('suma', a, 1, 1, l);
@@ -955,8 +1141,17 @@
         return xs;
       });
       yo.nativo('ordena', (a, _i, l) => {
-        revisarArgs('ordena', a, 1, 1, l);
+        revisarArgs('ordena', a, 1, 2, l);
         const xs = comoLista('ordena', a, 0, l).slice();
+        if (a.length > 1) {
+          const cmp = comoFuncion('ordena', a, 1, l);
+          xs.sort((x, y) => {
+            const r = yo.llamar(cmp, [x, y], l);
+            if (typeof r !== 'number' || Number.isNaN(r)) throw new ErrorChispa('El comparador de "ordena" debe devolver un número', l);
+            return r;
+          });
+          return xs;
+        }
         xs.sort((x, y) => {
           if (typeof x === 'number' && typeof y === 'number') return x - y;
           if (typeof x === 'string' && typeof y === 'string') return x.localeCompare(y);
@@ -985,6 +1180,20 @@
         return acc;
       });
       yo.nativo('tipo', (a, _i, l) => { revisarArgs('tipo', a, 1, 1, l); return tipoDe(a[0]); });
+
+      /* diccionarios */
+      yo.nativo('diccionario', (a, _i, l) => {
+        revisarArgs('diccionario', a, 0, 0, l);
+        return new Map();
+      });
+      yo.nativo('claves', (a, _i, l) => {
+        revisarArgs('claves', a, 1, 1, l);
+        return Array.from(comoDiccionario('claves', a, 0, l).keys());
+      });
+      yo.nativo('valores', (a, _i, l) => {
+        revisarArgs('valores', a, 1, 1, l);
+        return Array.from(comoDiccionario('valores', a, 0, l).values());
+      });
 
       /* dibujo */
       yo.nativo('fondo', (a, _i, l) => {
@@ -1032,8 +1241,8 @@
         yo.io.camino(puntos('camino', a[0], l, 2), pinta('camino', a, 1, l), grosor);
       });
       yo.nativo('texto', (a, _i, l) => {
-        revisarArgs('texto', a, 4, 5, l);
-        const tam = num('texto', a, 3, l, 20);
+        revisarArgs('texto', a, 5, 5, l);
+        const tam = num('texto', a, 3, l);
         if (tam <= 0) throw new ErrorChispa('"texto": el tamaño debe ser mayor que cero', l);
         yo.io.texto(aTexto(a[0]), num('texto', a, 1, l), num('texto', a, 2, l), tam, pinta('texto', a, 4, l));
       });
@@ -1060,6 +1269,216 @@
     }
   }
 
+  /* ============ 7. VERIFICADOR ESTÁTICO ============ */
+  /* Revisa el programa sin ejecutarlo. Devuelve una lista de { linea, mensaje }.
+     Solo informa de errores que con seguridad ocurririan: no es un analizador de tipos. */
+  function verificar(codigo) {
+    let ast;
+    try {
+      ast = analizar(codigo);
+    } catch (e) {
+      if (e instanceof ErrorChispa) return [{ linea: e.linea, mensaje: e.message }];
+      throw e;
+    }
+    const problemas = [];
+    const reportar = (linea, mensaje) => problemas.push({ linea: linea || 0, mensaje: mensaje });
+
+    function nuevoAmbito(padre, enFuncion, enBucle) {
+      return {
+        padre: padre || null,
+        enFuncion: enFuncion === undefined ? (padre ? padre.enFuncion : false) : !!enFuncion,
+        enBucle: enBucle === undefined ? (padre ? padre.enBucle : false) : !!enBucle,
+        declarados: new Set(),
+        estado: new Map(),
+      };
+    }
+
+    function preDeclarar(lista, ambito) {
+      for (const s of lista) {
+        if (s.tipo === 'decl') ambito.declarados.add(s.nombre);
+        else if (s.tipo === 'funcion') definirEnAmbito(s.nombre, true, s.linea, ambito);
+      }
+    }
+
+    function buscarAmbito(nombre, ambito) {
+      let a = ambito;
+      while (a) {
+        if (a.declarados.has(nombre)) return a;
+        a = a.padre;
+      }
+      return null;
+    }
+
+    function esFijo(nombre, ambito) {
+      const a = buscarAmbito(nombre, ambito);
+      if (!a) return false;
+      const e = a.estado.get(nombre);
+      return !!(e && e.fijo);
+    }
+
+    function definirEnAmbito(nombre, fijo, linea, ambito) {
+      const previo = ambito.estado.get(nombre);
+      if (previo && previo.fijo) reportar(linea, `"${nombre}" es fijo: no lo puedo definir otra vez`);
+      ambito.declarados.add(nombre);
+      ambito.estado.set(nombre, { fijo: !!fijo });
+    }
+
+    function revisarLista(lista, ambito) {
+      for (const s of lista) revisarSentencia(s, ambito);
+    }
+
+    function bloqueHijo(lista, padre, cambios) {
+      const a = nuevoAmbito(padre);
+      if (cambios) {
+        if (cambios.enBucle !== undefined) a.enBucle = !!cambios.enBucle;
+        if (cambios.enFuncion !== undefined) a.enFuncion = !!cambios.enFuncion;
+      }
+      preDeclarar(lista, a);
+      revisarLista(lista, a);
+    }
+
+    function bloqueBucle(cuerpo, padre, nombre) {
+      const a = nuevoAmbito(padre, undefined, true);
+      a.declarados.add(nombre);
+      a.estado.set(nombre, { fijo: true });
+      preDeclarar(cuerpo, a);
+      revisarLista(cuerpo, a);
+    }
+
+    function revisarFuncion(params, cuerpo, padre, linea) {
+      const a = nuevoAmbito(padre, true, false);
+      for (const p of params) {
+        if (a.declarados.has(p)) reportar(linea, `El parámetro "${p}" está repetido`);
+        else { a.declarados.add(p); a.estado.set(p, { fijo: false }); }
+      }
+      preDeclarar(cuerpo, a);
+      revisarLista(cuerpo, a);
+    }
+
+    function revisarAsignacion(s, ambito) {
+      if (s.objetivo.tipo === 'variable') {
+        const nombre = s.objetivo.nombre;
+        if (!buscarAmbito(nombre, ambito)) {
+          reportar(s.linea, `No existe la variable "${nombre}". Créala primero con "haz ${nombre} = …"`);
+        } else if (esFijo(nombre, ambito)) {
+          reportar(s.linea, `"${nombre}" es fijo y no se puede cambiar`);
+        }
+      } else {
+        revisarExpresion(s.objetivo.objeto, ambito);
+        revisarExpresion(s.objetivo.indice, ambito);
+      }
+      revisarExpresion(s.valor, ambito);
+    }
+
+    function revisarSentencia(s, ambito) {
+      switch (s.tipo) {
+        case 'decl':
+          definirEnAmbito(s.nombre, s.fijo, s.linea, ambito);
+          revisarExpresion(s.valor, ambito);
+          return;
+        case 'expresion':
+          revisarExpresion(s.expr, ambito);
+          return;
+        case 'si':
+          revisarExpresion(s.cond, ambito);
+          bloqueHijo(s.entonces, ambito);
+          if (s.sino && s.sino.length) bloqueHijo(s.sino, ambito);
+          return;
+        case 'mientras':
+          revisarExpresion(s.cond, ambito);
+          bloqueHijo(s.cuerpo, ambito, { enBucle: true });
+          return;
+        case 'repite':
+          revisarExpresion(s.veces, ambito);
+          if (s.nombre) bloqueBucle(s.cuerpo, ambito, s.nombre);
+          else bloqueHijo(s.cuerpo, ambito, { enBucle: true });
+          return;
+        case 'para':
+          revisarExpresion(s.desde, ambito);
+          revisarExpresion(s.hasta, ambito);
+          bloqueBucle(s.cuerpo, ambito, s.nombre);
+          return;
+        case 'paraCada':
+          revisarExpresion(s.coleccion, ambito);
+          bloqueBucle(s.cuerpo, ambito, s.nombre);
+          return;
+        case 'funcion':
+          revisarFuncion(s.params, s.cuerpo, ambito, s.linea);
+          return;
+        case 'devuelve':
+          if (!ambito.enFuncion) reportar(s.linea, '"devuelve" solo funciona dentro de una función');
+          if (s.valor) revisarExpresion(s.valor, ambito);
+          return;
+        case 'rompe':
+          if (!ambito.enBucle) reportar(s.linea, '"rompe" solo funciona dentro de un bucle');
+          return;
+        case 'sigue':
+          if (!ambito.enBucle) reportar(s.linea, '"sigue" solo funciona dentro de un bucle');
+          return;
+        case 'intentar':
+          bloqueHijo(s.cuerpo, ambito);
+          if (s.nombre) {
+            const a = nuevoAmbito(ambito);
+            a.declarados.add(s.nombre);
+            a.estado.set(s.nombre, { fijo: true });
+            preDeclarar(s.atrapar, a);
+            revisarLista(s.atrapar, a);
+          } else {
+            bloqueHijo(s.atrapar, ambito);
+          }
+          return;
+        case 'asigna':
+          revisarAsignacion(s, ambito);
+          return;
+        default:
+          return;
+      }
+    }
+
+    function revisarExpresion(e, ambito) {
+      if (!e) return;
+      switch (e.tipo) {
+        case 'variable':
+          if (!buscarAmbito(e.nombre, ambito)) reportar(e.linea, `No existe la variable "${e.nombre}"`);
+          return;
+        case 'lista':
+          for (const x of e.elementos) revisarExpresion(x, ambito);
+          return;
+        case 'unario':
+          revisarExpresion(e.expr, ambito);
+          return;
+        case 'binario':
+        case 'logico':
+          revisarExpresion(e.izq, ambito);
+          revisarExpresion(e.der, ambito);
+          return;
+        case 'indice':
+          revisarExpresion(e.objeto, ambito);
+          revisarExpresion(e.indice, ambito);
+          return;
+        case 'llamada':
+          revisarExpresion(e.fn, ambito);
+          for (const a of e.args) revisarExpresion(a, ambito);
+          return;
+        case 'funcion':
+          revisarFuncion(e.params, e.cuerpo, ambito, e.linea);
+          return;
+        default:
+          return;
+      }
+    }
+
+    const global = nuevoAmbito(null, false, false);
+    for (const nombre of NATIVAS.concat(CONSTANTES)) {
+      global.declarados.add(nombre);
+      global.estado.set(nombre, { fijo: true });
+    }
+    preDeclarar(ast.cuerpo, global);
+    revisarLista(ast.cuerpo, global);
+    problemas.sort((a, b) => a.linea - b.linea);
+    return problemas;
+  }
+
   function formatearError(e) {
     if (e instanceof ErrorChispa) return e.linea ? `línea ${e.linea}: ${e.message}` : e.message;
     return 'error interno: ' + (e && e.message ? e.message : String(e));
@@ -1072,7 +1491,12 @@
     lexear: lexear,
     analizar: analizar,
     Interprete: Interprete,
+    verificar: verificar,
     aTexto: aTexto,
     formatearError: formatearError,
+    PALABRAS_CLAVE: PALABRAS_CLAVE,
+    LITERALES: LITERALES,
+    NATIVAS: NATIVAS,
+    CONSTANTES: CONSTANTES,
   };
 });

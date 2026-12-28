@@ -1,0 +1,22 @@
+# Cuenta cuántas veces aparece cada palabra y las ordena por frecuencia.
+haz frase = "una chispa enciende otra chispa y la chispa crece"
+haz cuenta = diccionario()
+
+para palabra en divide(frase, " ") {
+  si contiene(cuenta, palabra) {
+    cuenta[palabra] += 1
+  } sino {
+    cuenta[palabra] = 1
+  }
+}
+
+haz palabras = claves(cuenta)
+palabras = ordena(palabras, funcion(a, b) {
+  si cuenta[a] == cuenta[b] { devuelve 0 }
+  si cuenta[a] > cuenta[b] { devuelve -1 }
+  devuelve 1
+})
+
+para palabra en palabras {
+  muestra("{palabra}: {cuenta[palabra]}")
+}

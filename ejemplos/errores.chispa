@@ -1,0 +1,13 @@
+# Errores controlados con intentar / atrapa
+funcion raizSegura(x) {
+  si x < 0 { error("no existe la raíz de un número negativo") }
+  devuelve raiz(x)
+}
+
+para valor en [16, -4, 81] {
+  intentar {
+    muestra("raiz({valor}) = {raizSegura(valor)}")
+  } atrapa e {
+    muestra("Error en la línea {e["linea"]}: {e["mensaje"]}")
+  }
+}
