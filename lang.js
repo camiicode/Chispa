@@ -29,6 +29,16 @@
   ];
   const LITERALES = ['verdad', 'mentira', 'nada'];
   const PALABRAS = new Set(PALABRAS_CLAVE.concat(LITERALES));
+  const NATIVAS = [
+    'muestra', 'error',
+    'raiz', 'abs', 'sen', 'cos', 'tan', 'piso', 'techo', 'redondea', 'min', 'max', 'aleatorio', 'limita',
+    'largo', 'mayus', 'minus', 'recorta', 'divide', 'letras', 'cadena', 'contiene', 'busca', 'reemplaza', 'trozo', 'invierte',
+    'une', 'agrega', 'quita', 'inserta', 'borra', 'suma', 'rango', 'ordena', 'mapea', 'filtra', 'acumula', 'tipo',
+    'diccionario', 'claves', 'valores',
+    'fondo', 'rect', 'circulo', 'aro', 'brillo', 'linea', 'poligono', 'camino', 'texto', 'color',
+    'animar', 'detener',
+  ];
+  const CONSTANTES = ['pi', 'tau', 'ancho', 'alto'];
   const OPERADORES = [
     '**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..',
     '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ',',
@@ -1248,6 +1258,216 @@
     }
   }
 
+  /* ============ 7. VERIFICADOR ESTÁTICO ============ */
+  /* Revisa el programa sin ejecutarlo. Devuelve una lista de { linea, mensaje }.
+     Solo informa de errores que con seguridad ocurririan: no es un analizador de tipos. */
+  function verificar(codigo) {
+    let ast;
+    try {
+      ast = analizar(codigo);
+    } catch (e) {
+      if (e instanceof ErrorChispa) return [{ linea: e.linea, mensaje: e.message }];
+      throw e;
+    }
+    const problemas = [];
+    const reportar = (linea, mensaje) => problemas.push({ linea: linea || 0, mensaje: mensaje });
+
+    function nuevoAmbito(padre, enFuncion, enBucle) {
+      return {
+        padre: padre || null,
+        enFuncion: enFuncion === undefined ? (padre ? padre.enFuncion : false) : !!enFuncion,
+        enBucle: enBucle === undefined ? (padre ? padre.enBucle : false) : !!enBucle,
+        declarados: new Set(),
+        estado: new Map(),
+      };
+    }
+
+    function preDeclarar(lista, ambito) {
+      for (const s of lista) {
+        if (s.tipo === 'decl' || s.tipo === 'funcion') ambito.declarados.add(s.nombre);
+      }
+    }
+
+    function buscarAmbito(nombre, ambito) {
+      let a = ambito;
+      while (a) {
+        if (a.declarados.has(nombre)) return a;
+        a = a.padre;
+      }
+      return null;
+    }
+
+    function esFijo(nombre, ambito) {
+      const a = buscarAmbito(nombre, ambito);
+      if (!a) return false;
+      const e = a.estado.get(nombre);
+      return !!(e && e.fijo);
+    }
+
+    function definirEnAmbito(nombre, fijo, linea, ambito) {
+      const previo = ambito.estado.get(nombre);
+      if (previo && previo.fijo) reportar(linea, `"${nombre}" es fijo: no lo puedo definir otra vez`);
+      ambito.declarados.add(nombre);
+      ambito.estado.set(nombre, { fijo: !!fijo });
+    }
+
+    function revisarLista(lista, ambito) {
+      for (const s of lista) revisarSentencia(s, ambito);
+    }
+
+    function bloqueHijo(lista, padre, cambios) {
+      const a = nuevoAmbito(padre);
+      if (cambios) {
+        if (cambios.enBucle !== undefined) a.enBucle = !!cambios.enBucle;
+        if (cambios.enFuncion !== undefined) a.enFuncion = !!cambios.enFuncion;
+      }
+      preDeclarar(lista, a);
+      revisarLista(lista, a);
+    }
+
+    function bloqueBucle(cuerpo, padre, nombre) {
+      const a = nuevoAmbito(padre, undefined, true);
+      a.declarados.add(nombre);
+      a.estado.set(nombre, { fijo: true });
+      preDeclarar(cuerpo, a);
+      revisarLista(cuerpo, a);
+    }
+
+    function revisarFuncion(params, cuerpo, padre, linea) {
+      const a = nuevoAmbito(padre, true, false);
+      for (const p of params) {
+        if (a.declarados.has(p)) reportar(linea, `El parámetro "${p}" está repetido`);
+        else { a.declarados.add(p); a.estado.set(p, { fijo: false }); }
+      }
+      preDeclarar(cuerpo, a);
+      revisarLista(cuerpo, a);
+    }
+
+    function revisarAsignacion(s, ambito) {
+      if (s.objetivo.tipo === 'variable') {
+        const nombre = s.objetivo.nombre;
+        if (!buscarAmbito(nombre, ambito)) {
+          reportar(s.linea, `No existe la variable "${nombre}". Créala primero con "haz ${nombre} = …"`);
+        } else if (esFijo(nombre, ambito)) {
+          reportar(s.linea, `"${nombre}" es fijo y no se puede cambiar`);
+        }
+      } else {
+        revisarExpresion(s.objetivo.objeto, ambito);
+        revisarExpresion(s.objetivo.indice, ambito);
+      }
+      revisarExpresion(s.valor, ambito);
+    }
+
+    function revisarSentencia(s, ambito) {
+      switch (s.tipo) {
+        case 'decl':
+          definirEnAmbito(s.nombre, s.fijo, s.linea, ambito);
+          revisarExpresion(s.valor, ambito);
+          return;
+        case 'expresion':
+          revisarExpresion(s.expr, ambito);
+          return;
+        case 'si':
+          revisarExpresion(s.cond, ambito);
+          bloqueHijo(s.entonces, ambito);
+          if (s.sino && s.sino.length) bloqueHijo(s.sino, ambito);
+          return;
+        case 'mientras':
+          revisarExpresion(s.cond, ambito);
+          bloqueHijo(s.cuerpo, ambito, { enBucle: true });
+          return;
+        case 'repite':
+          revisarExpresion(s.veces, ambito);
+          if (s.nombre) bloqueBucle(s.cuerpo, ambito, s.nombre);
+          else bloqueHijo(s.cuerpo, ambito, { enBucle: true });
+          return;
+        case 'para':
+          revisarExpresion(s.desde, ambito);
+          revisarExpresion(s.hasta, ambito);
+          bloqueBucle(s.cuerpo, ambito, s.nombre);
+          return;
+        case 'paraCada':
+          revisarExpresion(s.coleccion, ambito);
+          bloqueBucle(s.cuerpo, ambito, s.nombre);
+          return;
+        case 'funcion':
+          definirEnAmbito(s.nombre, true, s.linea, ambito);
+          revisarFuncion(s.params, s.cuerpo, ambito, s.linea);
+          return;
+        case 'devuelve':
+          if (!ambito.enFuncion) reportar(s.linea, '"devuelve" solo funciona dentro de una función');
+          if (s.valor) revisarExpresion(s.valor, ambito);
+          return;
+        case 'rompe':
+          if (!ambito.enBucle) reportar(s.linea, '"rompe" solo funciona dentro de un bucle');
+          return;
+        case 'sigue':
+          if (!ambito.enBucle) reportar(s.linea, '"sigue" solo funciona dentro de un bucle');
+          return;
+        case 'intentar':
+          bloqueHijo(s.cuerpo, ambito);
+          if (s.nombre) {
+            const a = nuevoAmbito(ambito);
+            a.declarados.add(s.nombre);
+            a.estado.set(s.nombre, { fijo: true });
+            preDeclarar(s.atrapar, a);
+            revisarLista(s.atrapar, a);
+          } else {
+            bloqueHijo(s.atrapar, ambito);
+          }
+          return;
+        case 'asigna':
+          revisarAsignacion(s, ambito);
+          return;
+        default:
+          return;
+      }
+    }
+
+    function revisarExpresion(e, ambito) {
+      if (!e) return;
+      switch (e.tipo) {
+        case 'variable':
+          if (!buscarAmbito(e.nombre, ambito)) reportar(e.linea, `No existe la variable "${e.nombre}"`);
+          return;
+        case 'lista':
+          for (const x of e.elementos) revisarExpresion(x, ambito);
+          return;
+        case 'unario':
+          revisarExpresion(e.expr, ambito);
+          return;
+        case 'binario':
+        case 'logico':
+          revisarExpresion(e.izq, ambito);
+          revisarExpresion(e.der, ambito);
+          return;
+        case 'indice':
+          revisarExpresion(e.objeto, ambito);
+          revisarExpresion(e.indice, ambito);
+          return;
+        case 'llamada':
+          revisarExpresion(e.fn, ambito);
+          for (const a of e.args) revisarExpresion(a, ambito);
+          return;
+        case 'funcion':
+          revisarFuncion(e.params, e.cuerpo, ambito, e.linea);
+          return;
+        default:
+          return;
+      }
+    }
+
+    const global = nuevoAmbito(null, false, false);
+    for (const nombre of NATIVAS.concat(CONSTANTES)) {
+      global.declarados.add(nombre);
+      global.estado.set(nombre, { fijo: true });
+    }
+    preDeclarar(ast.cuerpo, global);
+    revisarLista(ast.cuerpo, global);
+    problemas.sort((a, b) => a.linea - b.linea);
+    return problemas;
+  }
+
   function formatearError(e) {
     if (e instanceof ErrorChispa) return e.linea ? `línea ${e.linea}: ${e.message}` : e.message;
     return 'error interno: ' + (e && e.message ? e.message : String(e));
@@ -1260,7 +1480,12 @@
     lexear: lexear,
     analizar: analizar,
     Interprete: Interprete,
+    verificar: verificar,
     aTexto: aTexto,
     formatearError: formatearError,
+    PALABRAS_CLAVE: PALABRAS_CLAVE,
+    LITERALES: LITERALES,
+    NATIVAS: NATIVAS,
+    CONSTANTES: CONSTANTES,
   };
 });

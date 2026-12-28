@@ -278,6 +278,8 @@ probar('los ejemplos se ejecutan sin errores', () => {
     const io = ioPrueba();
     const interp = new Chispa.Interprete(io, { limitePasos: 2000000 });
     try {
+      const problemas = Chispa.verificar(ej.codigo);
+      if (problemas.length) throw new Error('la revisión encontró: ' + Chispa.formatearError(new Chispa.ErrorChispa(problemas[0].mensaje, problemas[0].linea)));
       interp.ejecutar(ej.codigo);
       if (io.animacion) {
         for (const t of [0, 0.016, 1.3, 5.2]) {
@@ -502,6 +504,53 @@ probar('errores de intentar / atrapa / error()', () => {
 probar('números: notación científica', () => {
   const { io } = ejecutar('muestra(1e3, 2.5e-2, 1E2, 3e0, 1.5e+2, -2e3)');
   igual(io.salida, ['1000 0.025 100 3 150 -2000']);
+});
+
+probar('verificador estático: detecta errores sin ejecutar', () => {
+  const lineas = (codigo) => Chispa.verificar(codigo).map((p) => p.linea + ':' + p.mensaje);
+  igual(lineas('muestra(zz)'), ['1:No existe la variable "zz"']);
+  igual(lineas('haz x = 1\nx = 2\nmuestra(x)'), []);
+  igual(lineas('x = 2'), ['1:No existe la variable "x". Créala primero con "haz x = …"']);
+  igual(lineas('fijo k = 1\nk = 2'), ['2:"k" es fijo y no se puede cambiar']);
+  igual(lineas('fijo k = 1\nhaz k = 2'), ['2:"k" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('haz k = 1\nfijo k = 2\nk = 3'), ['3:"k" es fijo y no se puede cambiar']);
+  igual(lineas('haz pi = 3'), ['1:"pi" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('muestra = 3'), ['1:"muestra" es fijo y no se puede cambiar']);
+  igual(lineas('devuelve 1'), ['1:"devuelve" solo funciona dentro de una función']);
+  igual(lineas('rompe'), ['1:"rompe" solo funciona dentro de un bucle']);
+  igual(lineas('sigue'), ['1:"sigue" solo funciona dentro de un bucle']);
+  igual(lineas('para i en 0..3 { sigue }'), []);
+  igual(lineas('para i en 0..3 {\n  funcion f() { rompe }\n}'), ['2:"rompe" solo funciona dentro de un bucle']);
+  igual(lineas('funcion f(a, a) { devuelve a }'), ['1:El parámetro "a" está repetido']);
+  igual(lineas('funcion f() { devuelve g() }\nfuncion g() { devuelve 1 }\nmuestra(f())'), []);
+  igual(lineas('si verdad {\n  haz w = 1\n}\nmuestra(w)'), ['4:No existe la variable "w"']);
+  igual(lineas('haz x = 1\nsi verdad {\n  haz x = 2\n  x = 3\n}'), []);
+  igual(lineas('intentar { error("x") } atrapa e { e = 1 }'), ['1:"e" es fijo y no se puede cambiar']);
+  igual(lineas('haz d = diccionario()\nd["a"] = 1\npara k en d { muestra(k) }'), []);
+  igual(lineas('haz a = 1\na(2)'), []);
+  igual(lineas('muestra(raiz(4), pi, ancho, tau, alto)'), []);
+  igual(lineas('error("x")'), []);
+  igual(lineas('funcion f() {\n  haz z = 1\n}\nmuestra(z)'), ['4:No existe la variable "z"']);
+  igual(lineas('haz l = [1, 2]\nl[0] += 1\nl[9] = 1'), []);
+  const sintaxis = Chispa.verificar('haz x = ');
+  igual(sintaxis.length, 1);
+  igual(sintaxis[0].linea, 1);
+  if (!sintaxis[0].mensaje.includes('No entiendo')) throw new Error('mensaje de sintaxis inesperado: ' + sintaxis[0].mensaje);
+});
+
+probar('las listas públicas del lenguaje coinciden con el intérprete', () => {
+  const interp = new Chispa.Interprete(ioPrueba());
+  const nativas = [];
+  const fijas = [];
+  for (const [nombre, ranura] of interp.global.vars) {
+    if (ranura.valor && ranura.valor.nativo) nativas.push(nombre);
+    else if (nombre !== 'ancho' && nombre !== 'alto') fijas.push(nombre);
+  }
+  igual(nativas.sort(), Chispa.NATIVAS.slice().sort());
+  igual(fijas.sort(), ['pi', 'tau']);
+  igual(Chispa.CONSTANTES.slice().sort(), ['alto', 'ancho', 'pi', 'tau']);
+  if (!Chispa.PALABRAS_CLAVE.includes('intentar') || !Chispa.PALABRAS_CLAVE.includes('atrapa')) throw new Error('faltan palabras clave nuevas');
+  igual(Chispa.LITERALES, ['verdad', 'mentira', 'nada']);
 });
 
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
