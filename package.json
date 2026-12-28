@@ -9,8 +9,9 @@
     "chispa": "bin/chispa.js"
   },
   "scripts": {
-    "test": "node pruebas.js && node pruebas-cli.js",
-    "test:cli": "node pruebas-cli.js"
+    "test": "node pruebas.js && node pruebas-cli.js && node pruebas-docs.js",
+    "test:cli": "node pruebas-cli.js",
+    "test:docs": "node pruebas-docs.js"
   },
   "engines": {
     "node": ">=18"
