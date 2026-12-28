@@ -1230,8 +1230,8 @@
         yo.io.camino(puntos('camino', a[0], l, 2), pinta('camino', a, 1, l), grosor);
       });
       yo.nativo('texto', (a, _i, l) => {
-        revisarArgs('texto', a, 4, 5, l);
-        const tam = num('texto', a, 3, l, 20);
+        revisarArgs('texto', a, 5, 5, l);
+        const tam = num('texto', a, 3, l);
         if (tam <= 0) throw new ErrorChispa('"texto": el tamaño debe ser mayor que cero', l);
         yo.io.texto(aTexto(a[0]), num('texto', a, 1, l), num('texto', a, 2, l), tam, pinta('texto', a, 4, l));
       });

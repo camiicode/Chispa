@@ -501,6 +501,14 @@ probar('errores de intentar / atrapa / error()', () => {
   deberiaFallar('intentar { haz a = 1 } atrapa e { }\nmuestra(a)', 'No existe la variable "a"', 2);
 });
 
+probar('texto exige sus cinco argumentos', () => {
+  deberiaFallar('texto("hola", 5, 20, "#fff")', 'espera 5 argumentos y recibió 4', 1);
+  deberiaFallar('texto("hola", 5, 20, 0, "#fff")', 'mayor que cero', 1);
+  deberiaFallar('texto("hola", 5, 20, 16)', 'espera 5 argumentos y recibió 4', 1);
+  const { io } = ejecutar('texto("hola", 5, 20, 16, "#fff")');
+  igual(io.dibujos[0], ['texto', 'hola', 5, 20, 16, '#fff']);
+});
+
 probar('números: notación científica', () => {
   const { io } = ejecutar('muestra(1e3, 2.5e-2, 1E2, 3e0, 1.5e+2, -2e3)');
   igual(io.salida, ['1000 0.025 100 3 150 -2000']);
