@@ -304,5 +304,66 @@ probar('error dentro de animación informa su línea', () => {
   igual(Chispa.formatearError(fallo), 'línea 3: No existe la variable "zz"');
 });
 
+probar('textos: contiene, busca, reemplaza, trozo e invierte', () => {
+  const { io } = ejecutar([
+    'haz s = "hola mundo hola"',
+    'muestra(contiene(s, "mundo"), contiene(s, "Mundo"), busca(s, "hola"), busca(s, "mundo"), busca(s, "x"))',
+    'muestra(reemplaza(s, "hola", "adiós"), "|", reemplaza(s, "zz", "!"))',
+    'muestra(trozo(s, 0, 4), trozo(s, -4), trozo(s, -100, 2), largo(trozo(s, 5, 2)), largo(trozo(s, 100)))',
+    'muestra(invierte("hola"), invierte(s), s)',
+    'haz t = "niño"',
+    'muestra(trozo(t, 1, 3), busca(t, "ñ"), contiene(t, "ñ"), busca(t, ""))',
+  ].join('\n'));
+  igual(io.salida, [
+    'verdad mentira 0 5 -1',
+    'adiós mundo adiós | hola mundo hola',
+    'hola hola ho 0 0',
+    'aloh aloh odnum aloh hola mundo hola',
+    'iñ 2 verdad 0',
+  ]);
+});
+
+probar('listas: inserta, borra, invierte, trozo, contiene, busca y ordena con comparador', () => {
+  const { io } = ejecutar([
+    'haz l = [1, 2, 3]',
+    'inserta(l, 0, 0)',
+    'inserta(l, 4, 9)',
+    'muestra(l)',
+    'muestra(borra(l, 0), borra(l, -1), l)',
+    'muestra(invierte(l), l, trozo(l, 1), trozo(l, -2), trozo(l, 0, 99))',
+    'muestra(contiene(l, 2), contiene(l, 7), busca(l, 3), busca(l, 7))',
+    'muestra(contiene([[1, 2]], [1, 2]), busca([[1, 2]], [1, 2]))',
+    'haz p = [["a", 2], ["b", 1], ["c", 2]]',
+    'haz q = ordena(p, funcion(a, b) { devuelve a[1] - b[1] })',
+    'muestra(q, p)',
+    'muestra(ordena([1, 5, 3], funcion(a, b) { devuelve b - a }), ordena(["b", "a", "c"]))',
+  ].join('\n'));
+  igual(io.salida, [
+    '[0, 1, 2, 3, 9]',
+    '0 9 [1, 2, 3]',
+    '[3, 2, 1] [1, 2, 3] [2, 3] [2, 3] [1, 2, 3]',
+    'verdad mentira 2 -1',
+    'verdad 0',
+    '[["b", 1], ["a", 2], ["c", 2]] [["a", 2], ["b", 1], ["c", 2]]',
+    '[5, 3, 1] ["a", "b", "c"]',
+  ]);
+});
+
+probar('errores de la biblioteca ampliada', () => {
+  deberiaFallar('reemplaza("abc", "", "x")', 'no esté vacío', 1);
+  deberiaFallar('haz x = 1\ntrozo("abc", 1.5)', 'número entero', 2);
+  deberiaFallar('trozo("abc", "1")', 'número entero', 1);
+  deberiaFallar('trozo(5, 0)', 'espera un texto o una lista', 1);
+  deberiaFallar('inserta([1], 5, 2)', 'fuera de rango', 1);
+  deberiaFallar('inserta([1], -1, 2)', 'fuera de rango', 1);
+  deberiaFallar('borra([1, 2], 9)', 'fuera de rango', 1);
+  deberiaFallar('invierte(5)', 'espera un texto o una lista', 1);
+  deberiaFallar('contiene(5, 1)', 'espera un texto o una lista', 1);
+  deberiaFallar('contiene("abc", 1)', 'debe ser un texto', 1);
+  deberiaFallar('quita([1, 2], 0)', 'solo recibe 1 argumento', 1);
+  deberiaFallar('ordena([1, 2], funcion(a, b) { devuelve "x" })', 'debe devolver un número', 1);
+  deberiaFallar('ordena([1, "a"])', 'sin mezclar', 1);
+});
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;

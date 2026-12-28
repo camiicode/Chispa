@@ -522,6 +522,16 @@
   }
 
   /* ============ 5. VALIDACIÓN DE ARGUMENTOS ============ */
+  function recortarRango(elementos, inicio, fin) {
+    const n = elementos.length;
+    let desde = inicio < 0 ? n + inicio : inicio;
+    let hasta = fin === undefined ? n : (fin < 0 ? n + fin : fin);
+    desde = Math.min(Math.max(desde, 0), n);
+    hasta = Math.min(Math.max(hasta, 0), n);
+    if (hasta <= desde) return [];
+    return elementos.slice(desde, hasta);
+  }
+
   function revisarArgs(nombre, args, min, max, linea) {
     max = max === undefined ? min : max;
     if (args.length < min || args.length > max) {
@@ -545,6 +555,14 @@
     const v = args[i];
     if (typeof v !== 'string') {
       throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un texto (recibió ${tipoDe(v)})`, linea);
+    }
+    return v;
+  }
+
+  function entero(nombre, args, i, linea) {
+    const v = args[i];
+    if (typeof v !== 'number' || !Number.isInteger(v)) {
+      throw new ErrorChispa(`"${nombre}": el argumento ${i + 1} debe ser un número entero (recibió ${tipoDe(v)})`, linea);
     }
     return v;
   }
@@ -918,6 +936,48 @@
       });
       yo.nativo('letras', (a, _i, l) => { revisarArgs('letras', a, 1, 1, l); return Array.from(cad('letras', a, 0, l)); });
       yo.nativo('cadena', (a, _i, l) => { revisarArgs('cadena', a, 1, 1, l); return aTexto(a[0]); });
+      yo.nativo('contiene', (a, _i, l) => {
+        revisarArgs('contiene', a, 2, 2, l);
+        const coleccion = a[0];
+        if (typeof coleccion === 'string') return coleccion.includes(cad('contiene', a, 1, l));
+        if (Array.isArray(coleccion)) return coleccion.some((x) => iguales(x, a[1]));
+        throw new ErrorChispa(`"contiene" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('busca', (a, _i, l) => {
+        revisarArgs('busca', a, 2, 2, l);
+        const coleccion = a[0];
+        if (typeof coleccion === 'string') {
+          const parte = cad('busca', a, 1, l);
+          const hallado = coleccion.indexOf(parte);
+          return hallado < 0 ? -1 : Array.from(coleccion.slice(0, hallado)).length;
+        }
+        if (Array.isArray(coleccion)) return coleccion.findIndex((x) => iguales(x, a[1]));
+        throw new ErrorChispa(`"busca" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('reemplaza', (a, _i, l) => {
+        revisarArgs('reemplaza', a, 3, 3, l);
+        const texto = cad('reemplaza', a, 0, l);
+        const buscado = cad('reemplaza', a, 1, l);
+        const cambio = cad('reemplaza', a, 2, l);
+        if (buscado === '') throw new ErrorChispa('"reemplaza" necesita un texto a buscar que no esté vacío', l);
+        return texto.split(buscado).join(cambio);
+      });
+      yo.nativo('trozo', (a, _i, l) => {
+        revisarArgs('trozo', a, 2, 3, l);
+        const coleccion = a[0];
+        const inicio = entero('trozo', a, 1, l);
+        const fin = a.length > 2 ? entero('trozo', a, 2, l) : undefined;
+        if (typeof coleccion === 'string') return recortarRango(Array.from(coleccion), inicio, fin).join('');
+        if (Array.isArray(coleccion)) return recortarRango(coleccion, inicio, fin);
+        throw new ErrorChispa(`"trozo" espera un texto o una lista, no un ${tipoDe(coleccion)}`, l);
+      });
+      yo.nativo('invierte', (a, _i, l) => {
+        revisarArgs('invierte', a, 1, 1, l);
+        const v = a[0];
+        if (typeof v === 'string') return Array.from(v).reverse().join('');
+        if (Array.isArray(v)) return v.slice().reverse();
+        throw new ErrorChispa(`"invierte" espera un texto o una lista, no un ${tipoDe(v)}`, l);
+      });
 
       /* listas */
       yo.nativo('une', (a, _i, l) => {
@@ -932,9 +992,26 @@
         return null;
       });
       yo.nativo('quita', (a, _i, l) => {
-        revisarArgs('quita', a, 1, 1, l);
+        revisarArgs('quita', a, 1, 2, l);
         const xs = comoLista('quita', a, 0, l);
+        if (a.length > 1) throw new ErrorChispa('"quita" con una lista solo recibe 1 argumento. Para borrar por índice usa borra(lista, indice)', l);
         return xs.length ? xs.pop() : null;
+      });
+      yo.nativo('inserta', (a, _i, l) => {
+        revisarArgs('inserta', a, 3, 3, l);
+        const xs = comoLista('inserta', a, 0, l);
+        const idx = entero('inserta', a, 1, l);
+        if (idx < 0 || idx > xs.length) {
+          throw new ErrorChispa(`"inserta": índice ${idx} fuera de rango (vale de 0 a ${xs.length})`, l);
+        }
+        xs.splice(idx, 0, a[2]);
+        return null;
+      });
+      yo.nativo('borra', (a, _i, l) => {
+        revisarArgs('borra', a, 2, 2, l);
+        const xs = comoLista('borra', a, 0, l);
+        const idx = yo.indiceValido(xs, a[1], l);
+        return xs.splice(idx, 1)[0];
       });
       yo.nativo('suma', (a, _i, l) => {
         revisarArgs('suma', a, 1, 1, l);
@@ -955,8 +1032,17 @@
         return xs;
       });
       yo.nativo('ordena', (a, _i, l) => {
-        revisarArgs('ordena', a, 1, 1, l);
+        revisarArgs('ordena', a, 1, 2, l);
         const xs = comoLista('ordena', a, 0, l).slice();
+        if (a.length > 1) {
+          const cmp = comoFuncion('ordena', a, 1, l);
+          xs.sort((x, y) => {
+            const r = yo.llamar(cmp, [x, y], l);
+            if (typeof r !== 'number' || Number.isNaN(r)) throw new ErrorChispa('El comparador de "ordena" debe devolver un número', l);
+            return r;
+          });
+          return xs;
+        }
         xs.sort((x, y) => {
           if (typeof x === 'number' && typeof y === 'number') return x - y;
           if (typeof x === 'string' && typeof y === 'string') return x.localeCompare(y);
