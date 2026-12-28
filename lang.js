@@ -201,12 +201,15 @@
           case 'para': {
             this.avanzar();
             const nombre = this.exigir('id', undefined, 'Después de "para" va un nombre').valor;
-            this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para i en 0..10 { … })');
-            const desde = this.expresion();
-            this.exigir('op', '..', 'Esperaba ".." para formar el rango (ejemplo: 0..10)');
-            const hasta = this.expresion();
+            this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para x en lista { … } o para i en 0..10 { … })');
+            const primera = this.expresion();
+            if (this.comer('op', '..')) {
+              const hasta = this.expresion();
+              const cuerpo = this.bloque();
+              return { tipo: 'para', nombre, desde: primera, hasta, cuerpo, linea: t.linea };
+            }
             const cuerpo = this.bloque();
-            return { tipo: 'para', nombre, desde, hasta, cuerpo, linea: t.linea };
+            return { tipo: 'paraCada', nombre, coleccion: primera, cuerpo, linea: t.linea };
           }
           case 'funcion': {
             if (this.mirar(1).tipo === 'id') {
@@ -687,6 +690,23 @@
       for (const s of lista) this.ejecutarSentencia(s, env);
     }
 
+    /* Ejecuta un bucle: `total` vueltas, con la variable del bucle fija en cada una. */
+    ejecutarBucle(total, valorEn, cuerpo, nombre, env, linea) {
+      this.bucle++;
+      try {
+        for (let k = 0; k < total; k++) {
+          this.paso(linea);
+          const dentro = new Entorno(env);
+          if (nombre) dentro.definir(nombre, valorEn(k), true, linea);
+          try { this.ejecutarBloque(cuerpo, dentro); }
+          catch (e) {
+            if (e instanceof SenalRomper) break;
+            if (!(e instanceof SenalSeguir)) throw e;
+          }
+        }
+      } finally { this.bucle--; }
+    }
+
     ejecutarSentencia(s, env) {
       this.paso(s.linea);
       this.linea = s.linea;
@@ -719,39 +739,26 @@
         case 'repite': {
           const veces = this.evaluar(s.veces, env);
           if (typeof veces !== 'number' || !Number.isFinite(veces)) throw new ErrorChispa('"repite" espera un número entero de veces', s.linea);
-          const total = Math.floor(veces);
-          this.bucle++;
-          try {
-            for (let k = 0; k < total; k++) {
-              this.paso(s.linea);
-              const dentro = new Entorno(env);
-              if (s.nombre) dentro.definir(s.nombre, k, true, s.linea);
-              try { this.ejecutarBloque(s.cuerpo, dentro); }
-              catch (e) {
-                if (e instanceof SenalRomper) break;
-                if (!(e instanceof SenalSeguir)) throw e;
-              }
-            }
-          } finally { this.bucle--; }
+          this.ejecutarBucle(Math.floor(veces), (k) => k, s.cuerpo, s.nombre, env, s.linea);
           return;
         }
         case 'para': {
           const desde = this.evaluar(s.desde, env);
           const hasta = this.evaluar(s.hasta, env);
           if (typeof desde !== 'number' || typeof hasta !== 'number') throw new ErrorChispa('"para" espera dos números en el rango (ejemplo: 0..10)', s.linea);
-          this.bucle++;
-          try {
-            for (let k = Math.ceil(desde); k < hasta; k++) {
-              this.paso(s.linea);
-              const dentro = new Entorno(env);
-              dentro.definir(s.nombre, k, true, s.linea);
-              try { this.ejecutarBloque(s.cuerpo, dentro); }
-              catch (e) {
-                if (e instanceof SenalRomper) break;
-                if (!(e instanceof SenalSeguir)) throw e;
-              }
-            }
-          } finally { this.bucle--; }
+          const base = Math.ceil(desde);
+          const total = Math.max(0, Math.ceil(hasta) - base);
+          this.ejecutarBucle(total, (k) => base + k, s.cuerpo, s.nombre, env, s.linea);
+          return;
+        }
+        case 'paraCada': {
+          const coleccion = this.evaluar(s.coleccion, env);
+          let elementos;
+          if (Array.isArray(coleccion)) elementos = coleccion.slice();
+          else if (typeof coleccion === 'string') elementos = Array.from(coleccion);
+          else if (coleccion instanceof Map) elementos = Array.from(coleccion.keys());
+          else throw new ErrorChispa('"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)', s.linea);
+          this.ejecutarBucle(elementos.length, (k) => elementos[k], s.cuerpo, s.nombre, env, s.linea);
           return;
         }
         case 'funcion':

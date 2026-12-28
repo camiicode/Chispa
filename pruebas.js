@@ -410,5 +410,43 @@ probar('errores de diccionarios', () => {
   deberiaFallar('haz d = diccionario()\nmuestra(d + d)', 'No puedo sumar diccionario', 2);
 });
 
+probar('para ... en: recorre listas, textos y diccionarios', () => {
+  const { io } = ejecutar([
+    'haz total = 0',
+    'para x en [10, 20, 30] { total += x }',
+    'muestra(total)',
+    'haz letrasMayus = []',
+    'para letra en "hola" { agrega(letrasMayus, mayus(letra)) }',
+    'muestra(une(letrasMayus, ""))',
+    'haz d = diccionario()',
+    'd["a"] = 1',
+    'd["b"] = 2',
+    'haz salida = []',
+    'para k en d { agrega(salida, k + "=" + d[k]) }',
+    'muestra(une(salida, ","))',
+    'haz base = [1, 2, 3]',
+    'para n en base { agrega(base, n * 10) }',
+    'muestra(base)',
+    'haz fs = []',
+    'para c en ["a", "b"] { agrega(fs, funcion() { devuelve c }) }',
+    'muestra(fs[0](), fs[1]())',
+    'para x en 0..3 { si x == 1 { sigue } muestra(x) }',
+    'haz r = []',
+    'para x en [1, 2, 3, 4] { si x == 3 { rompe } agrega(r, x) }',
+    'muestra(r)',
+    'haz anidado = []',
+    'para n en 0..2 { para m en n..n+2 { agrega(anidado, m) } }',
+    'muestra(anidado)',
+  ].join('\n'));
+  igual(io.salida, ['60', 'HOLA', 'a=1,b=2', '[1, 2, 3, 10, 20, 30]', 'a b', '0', '2', '[1, 2]', '[0, 1, 1, 2]']);
+});
+
+probar('errores de para ... en', () => {
+  deberiaFallar('para x en 5 { }', '"para ... en" espera', 1);
+  deberiaFallar('haz d = diccionario()\nd["k"] = 1\npara x en d { x = 2 }', 'es fijo', 3);
+  deberiaFallar('para x en 0..3 { haz x = 1 }', 'es fijo', 1);
+  deberiaFallar('para x en [1, 2] { rompe }\nmuestra(x)', 'No existe la variable "x"', 2);
+});
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;
