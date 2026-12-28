@@ -46,7 +46,7 @@
       </section>
 
       <section class="panel panel-lienzo">
-        <canvas id="lienzo"></canvas>
+        <canvas id="lienzo" role="img" aria-label="Lienzo donde Chispa dibuja"></canvas>
         <span class="etiqueta-lienzo">lienzo</span>
       </section>
     </main>
@@ -57,7 +57,7 @@
     <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="guiaTitulo">
       <button class="modal-cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
       <h2 id="guiaTitulo">Guía de bolsillo</h2>
-      <p class="guia-intro">Chispa se lee casi como español. Con <code>#</code> empiezas un comentario.</p>
+      <p class="guia-intro">Chispa se lee casi como español. Con <code>#</code> empiezas un comentario. Antes de ejecutar, Chispa revisa el programa y señala variables que no existen o errores de sintaxis.</p>
 
       <div class="guia">
         <section>
@@ -79,8 +79,10 @@
             <li><code>mientras cond { … }</code></li>
             <li><code>repite 10 veces como i { … }</code> (i va de 0 a 9).</li>
             <li><code>para i en 0..10 { … }</code> (el 10 no entra).</li>
+            <li><code>para x en lista { … }</code> recorre listas, textos y diccionarios (en un diccionario, <code>x</code> es cada clave).</li>
             <li><code>rompe</code> sale del bucle; <code>sigue</code> salta a la siguiente vuelta.</li>
             <li><code>muestra("par") si x % 2 == 0</code> ejecuta solo si se cumple.</li>
+            <li><code>intentar { … } atrapa e { … }</code> atrapa un error; <code>e["mensaje"]</code> y <code>e["linea"]</code> explican qué pasó. <code>error("…")</code> lanza un error.</li>
           </ul>
         </section>
 
@@ -109,9 +111,21 @@
           <ul>
             <li><code>haz l = [1, 2, [3, 4]]</code></li>
             <li><code>l[0]</code>, <code>l[-1]</code> (el último), <code>l[0] = 9</code></li>
-            <li><code>largo</code>, <code>agrega(l, x)</code>, <code>quita(l)</code></li>
-            <li><code>une(l, ", ")</code>, <code>suma(l)</code>, <code>ordena(l)</code>, <code>rango(0, 5)</code></li>
+            <li><code>largo</code>, <code>agrega(l, x)</code>, <code>quita(l)</code>, <code>inserta(l, i, x)</code>, <code>borra(l, i)</code></li>
+            <li><code>contiene(l, x)</code>, <code>busca(l, x)</code>, <code>trozo(l, a, b)</code>, <code>invierte(l)</code></li>
+            <li><code>une(l, ", ")</code>, <code>suma(l)</code>, <code>ordena(l)</code> o <code>ordena(l, comparador)</code>, <code>rango(0, 5)</code></li>
             <li><code>mapea(l, fn)</code>, <code>filtra(l, fn)</code>, <code>acumula(l, fn, inicio)</code></li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Diccionarios</h3>
+          <ul>
+            <li><code>haz d = diccionario()</code> crea un diccionario vacío.</li>
+            <li><code>d["nombre"] = "Ana"</code> guarda un valor; <code>d["nombre"]</code> lo lee.</li>
+            <li>Leer una clave que no existe da error: compruébala con <code>contiene(d, "nombre")</code>.</li>
+            <li><code>claves(d)</code>, <code>valores(d)</code>, <code>largo(d)</code>, <code>quita(d, "nombre")</code>.</li>
+            <li><code>para clave en d { … }</code> recorre las claves.</li>
           </ul>
         </section>
 
@@ -123,6 +137,7 @@
             <li><code>aleatorio(a, b)</code> da un número al azar entre a y b.</li>
             <li><code>pi</code> y <code>tau</code> ya existen.</li>
             <li><code>largo</code>, <code>mayus</code>, <code>minus</code>, <code>recorta</code>, <code>divide(s, sep)</code>, <code>letras(s)</code>, <code>cadena(x)</code>, <code>tipo(x)</code></li>
+            <li><code>contiene(s, parte)</code>, <code>busca(s, parte)</code>, <code>reemplaza(s, viejo, nuevo)</code>, <code>trozo(s, a, b)</code>, <code>invierte(s)</code></li>
           </ul>
         </section>
 

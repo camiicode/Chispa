@@ -287,7 +287,7 @@ probar('los ejemplos se ejecutan sin errores', () => {
           interp.llamar(io.animacion, [t], 0);
         }
         if (io.dibujos.length === 0) throw new Error('la animación no dibujó nada');
-      } else if (ej.nombre !== 'Puro lenguaje (consola)' && io.dibujos.length === 0) {
+      } else if (!ej.consola && io.dibujos.length === 0) {
         throw new Error('el ejemplo no dibujó nada');
       }
     } catch (e) {
