@@ -23,9 +23,10 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 | `ide.js`, `index.html`, `chispa.css` | IDE del navegador. `index.html` funciona abriéndolo desde el disco. |
 | `ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
 | `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `repl`, `version`, `ayuda`. |
-| `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js` | Pruebas unitarias, de integración y de documentación. |
-| `docs/` | Manual, biblioteca, especificación, CLI, API y arquitectura. |
-| `.github/` | CI y plantillas. |
+| `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio estático. |
+| `scripts/sitio.js` | Genera el sitio de GitHub Pages (`_site/`): copia el IDE y convierte la documentación a HTML. |
+| `docs/` | Manual, biblioteca, especificación, CLI, API, arquitectura y sitio web. |
+| `.github/` | CI, flujo de publicación en GitHub Pages (`workflows/pages.yml`) y plantillas. |
 
 Comandos:
 
@@ -34,6 +35,8 @@ npm test                                        # todas las pruebas
 node pruebas.js                                 # solo núcleo
 node pruebas-cli.js                             # solo CLI
 node pruebas-docs.js                            # solo ejemplos de la documentación
+node pruebas-sitio.js                           # solo sitio estático
+node scripts/sitio.js                           # generar _site/ (IDE + documentación)
 node bin/chispa.js verificar archivo.chispa     # revisión estática
 node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 ```
@@ -45,7 +48,7 @@ node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 3. Añade o modifica primero las pruebas y comprueba que fallan por la razón correcta.
 4. Implementa el cambio mínimo. Mantén el estilo: JavaScript CommonJS con `'use strict'`, dos espacios, comillas simples, identificadores y mensajes en español.
 5. Actualiza la documentación en el mismo PR: `docs/manual.md` y `docs/biblioteca.md` si cambia el lenguaje, `docs/especificacion.md` si cambia la definición formal, la guía de bolsillo de `index.html`, `AGENTS.md` si hay trampas nuevas y `CHANGELOG.md`.
-6. Ejecuta `npm test` completo. Los ejemplos de la documentación también son pruebas: si un bloque ` ```chispa ` no se ejecuta, `pruebas-docs.js` falla.
+6. Ejecuta `npm test` completo. Los ejemplos de la documentación también son pruebas: si un bloque ` ```chispa ` no se ejecuta, `pruebas-docs.js` falla. Si tocas la documentación o el sitio, `pruebas-sitio.js` comprueba que `node scripts/sitio.js` genera todas las páginas y que ningún enlace interno está roto. Un documento nuevo en `docs/` se publica solo si lo añades a `PAGINAS` en `scripts/sitio.js`.
 7. Abre un pull request con la plantilla y pide revisión humana.
 
 ## 4. Programar en Chispa (para agentes que generan código)

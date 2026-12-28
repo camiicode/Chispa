@@ -64,12 +64,14 @@ Reglas:
 
 | Comando | Qué ejecuta |
 |---|---|
-| `npm test` | Las tres suites: `pruebas.js`, `pruebas-cli.js` y `pruebas-docs.js`. |
+| `npm test` | Las cuatro suites: `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js` y `pruebas-sitio.js`. |
 | `node pruebas.js` | Pruebas unitarias del núcleo (sin red, sin archivos). |
 | `node pruebas-cli.js` | Pruebas de integración de la CLI y de `ejemplos/*.chispa`. |
 | `node pruebas-docs.js` | Ejecuta los bloques `chispa` y comprueba que fallan los `chispa-error` de toda la documentación. |
+| `node pruebas-sitio.js` | Construye el sitio en una carpeta temporal y comprueba páginas y enlaces. |
+| `node scripts/sitio.js` | Genera `_site/` (IDE + documentación en HTML) como en el despliegue. |
 
-La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node 20 y 24.
+La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node 20 y 24. El flujo `.github/workflows/pages.yml` ejecuta `npm test`, genera el sitio con `node scripts/sitio.js` y lo publica en GitHub Pages en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
 
 ## Estilo de código
 
@@ -104,6 +106,7 @@ La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node
 - Los bloques ` ```chispa ` se ejecutan en `npm test`: deben ser programas completos y válidos por sí solos. Si quieres mostrar un error, usa ` ```chispa-error ` (debe fallar en la revisión o al ejecutarse).
 - Los fragmentos que no son programas completos van en bloques `text`, `ebnf`, `bash` o `js`.
 - Si cambias el comportamiento de algo, busca todas las menciones con `code_search` antes de dar el cambio por terminado.
+- Si añades un documento a `docs/`, añádelo también a `PAGINAS` en `scripts/sitio.js` para que se publique en el sitio, y comprueba con `node pruebas-sitio.js` que los enlaces no se rompen.
 
 ## Pull requests
 

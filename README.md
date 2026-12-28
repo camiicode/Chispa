@@ -10,6 +10,7 @@ Chispa no es un juguete de una tarde: tiene especificación, referencia de bibli
 
 ## Pruébalo ahora
 
+- **En línea:** abre **https://lab.camiicode.dev** (el IDE) o su [documentación](https://lab.camiicode.dev/docs/).
 - **En el navegador:** abre [`index.html`](index.html) con doble clic. No hace falta servidor, ni instalar nada, ni conexión.
 - **En la terminal** (necesitas Node.js 18 o superior):
 
@@ -63,6 +64,7 @@ En la terminal se ve `¡Hola, mundo!` (en consola las funciones de dibujo no hac
 | [Línea de comandos](docs/cli.md) | Usar `chispa`: órdenes, opciones, REPL y códigos de salida. |
 | [API de JavaScript](docs/api.md) | Incrustar Chispa en Node o en una página web. |
 | [Arquitectura](docs/arquitectura.md) | Cómo está hecho por dentro y por qué. |
+| [Sitio web y GitHub Pages](docs/sitio.md) | Cómo se publica el sitio en `https://lab.camiicode.dev`. |
 | [AGENTS.md](AGENTS.md) | Guía para agentes de IA: reglas del repositorio y cómo escribir Chispa sin errores. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo proponer cambios, ramas, commits y pruebas. |
 | [ROADMAP.md](ROADMAP.md) | Qué está hecho y qué viene después. |
@@ -82,17 +84,20 @@ Chispa/
 ├── pruebas.js          Pruebas unitarias del núcleo
 ├── pruebas-cli.js      Pruebas de integración de la CLI
 ├── pruebas-docs.js     Comprueba que los ejemplos de la documentación se ejecutan
-├── docs/               Manual, referencia, especificación, API y arquitectura
-└── .github/            Integración continua y plantillas de issues y pull requests
+├── pruebas-sitio.js    Comprueba el sitio estático que se publica en GitHub Pages
+├── scripts/sitio.js    Genera el sitio (_site/): IDE + documentación en HTML
+├── docs/               Manual, referencia, especificación, API, arquitectura y sitio
+└── .github/            CI, publicación en GitHub Pages y plantillas de issues y PR
 ```
 
 ## Pruebas
 
 ```bash
-npm test          # unidad + CLI + documentación (no instala dependencias)
+npm test                 # unidad + CLI + documentación + sitio (no instala dependencias)
+node scripts/sitio.js    # genera el sitio en _site/ para verlo en local
 ```
 
-Chispa no tiene dependencias: solo necesita Node.js 18 o superior para las pruebas y la CLI.
+Chispa no tiene dependencias: solo necesita Node.js 18 o superior para las pruebas y la CLI. El sitio publicado vive en **https://lab.camiicode.dev** y se genera en cada push a `master` (ver [docs/sitio.md](docs/sitio.md)).
 
 ## Estado
 

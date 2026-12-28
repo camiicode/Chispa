@@ -28,8 +28,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 - **Ejemplos**: `ejemplos/hola.chispa`, `fibonacci.chispa`, `hanoi.chispa`, `contador-palabras.chispa` y `errores.chispa`; nuevo ejemplo «Diccionario y errores (consola)» en el IDE.
 - **IDE**: revisión antes de ejecutar, guía de bolsillo actualizada a 1.1.0, resaltado con las listas del núcleo, `aria-label` en el lienzo.
 - **Documentación**: README nuevo, manual del lenguaje, referencia de la biblioteca estándar, especificación formal con gramática EBNF, guía de la CLI, API de JavaScript, arquitectura, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, este `CHANGELOG.md` y plantillas de pull request e issues.
-- **Pruebas**: `pruebas-cli.js` (integración de la CLI), `pruebas-docs.js` (ejecuta los ejemplos de la documentación), más grupos en `pruebas.js`.
-- **Integración continua**: `.github/workflows/ci.yml` con `npm test` en Node 20 y 24.
+- **Pruebas**: `pruebas-cli.js` (integración de la CLI), `pruebas-docs.js` (ejecuta los ejemplos de la documentación), `pruebas-sitio.js` (comprueba el sitio generado), más grupos en `pruebas.js`.
+- **Integración continua y publicación**: `.github/workflows/ci.yml` con `npm test` en Node 20 y 24; `.github/workflows/pages.yml` publica el sitio en GitHub Pages.
+- **Sitio web**: `scripts/sitio.js` (sin dependencias) convierte la documentación a HTML y copia el IDE en `_site/`; botón «Documentación» en el IDE publicado; dominio personalizado `lab.camiicode.dev`; guía en `docs/sitio.md`.
 
 ### Cambiado
 
