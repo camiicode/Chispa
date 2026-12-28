@@ -1,0 +1,9 @@
+# Primeros 15 números de Fibonacci
+funcion fib(n) {
+  si n < 2 { devuelve n }
+  devuelve fib(n - 1) + fib(n - 2)
+}
+
+para i en 0..15 {
+  muestra("fib({i}) = {fib(i)}")
+}

@@ -192,6 +192,11 @@
     if (!opciones.conservarConsola) limpiarConsola();
     ultimoCodigo = codigo;
     ajustarLienzo(true);
+    const problemas = Chispa.verificar(codigo);
+    if (problemas.length) {
+      for (const p of problemas) registrar('✖ ' + Chispa.formatearError(new Chispa.ErrorChispa(p.mensaje, p.linea)), 'error');
+      return;
+    }
     const interp = new Chispa.Interprete(io, { limitePasos: 2500000, maxProfundidad: 1200 });
     try {
       interp.ejecutar(codigo);
@@ -207,17 +212,12 @@
   });
 
   /* ---------- resaltado de sintaxis ---------- */
-  const PALABRAS_CLAVE = new Set(['haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en', 'funcion', 'devuelve', 'rompe', 'sigue', 'y', 'o', 'no']);
-  const LITERALES = new Set(['verdad', 'mentira', 'nada']);
-  const NATIVAS = new Set([
-    'muestra', 'raiz', 'abs', 'sen', 'cos', 'tan', 'piso', 'techo', 'redondea', 'min', 'max', 'aleatorio', 'limita',
-    'largo', 'mayus', 'minus', 'recorta', 'divide', 'letras', 'cadena',
-    'une', 'agrega', 'quita', 'suma', 'rango', 'ordena', 'mapea', 'filtra', 'acumula', 'tipo',
-    'fondo', 'rect', 'circulo', 'aro', 'brillo', 'linea', 'poligono', 'camino', 'texto', 'color',
-    'animar', 'detener', 'ancho', 'alto', 'pi', 'tau',
-  ]);
+  /* Las listas vienen del núcleo para no duplicarlas. */
+  const PALABRAS_CLAVE = new Set(Chispa.PALABRAS_CLAVE);
+  const LITERALES = new Set(Chispa.LITERALES);
+  const NATIVAS = new Set(Chispa.NATIVAS.concat(Chispa.CONSTANTES));
 
-  const RE_TOKENES = /("(?:\\.|[^"\\])*"?)|(#.*)|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_]*)|(\*\*|==|!=|<=|>=|\+=|-=|\*=|\/=|%=|\.\.|[+\-*\/%<>=!])/gu;
+  const RE_TOKENES = /("(?:\\.|[^"\\])*"?)|(#.*)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([\p{L}_][\p{L}\p{N}_]*)|(\*\*|==|!=|<=|>=|\+=|-=|\*=|\/=|%=|\.\.|[+\-*\/%<>=!])/gu;
 
   function escaparHtml(s) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

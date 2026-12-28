@@ -101,7 +101,41 @@ animar(funcion(t) {
 `,
     },
     {
+      nombre: 'Diccionario y errores (consola)',
+      consola: true,
+      codigo: `# ✦ Diccionario y errores
+# Cuenta palabras con un diccionario y atrapa un error a propósito.
+
+haz frase = "chispa es una chispa que enciende otra chispa"
+haz cuenta = diccionario()
+
+para palabra en divide(frase, " ") {
+  si contiene(cuenta, palabra) {
+    cuenta[palabra] += 1
+  } sino {
+    cuenta[palabra] = 1
+  }
+}
+
+para palabra en claves(cuenta) {
+  muestra(palabra, "→", cuenta[palabra])
+}
+
+funcion dividir(a, b) {
+  si b == 0 { error("no puedo dividir entre cero") }
+  devuelve a / b
+}
+
+intentar {
+  muestra(dividir(10, 0))
+} atrapa e {
+  muestra("Error en la línea", e["linea"], ":", e["mensaje"])
+}
+`,
+    },
+    {
       nombre: 'Puro lenguaje (consola)',
+      consola: true,
       codigo: `# ✦ Puro lenguaje
 # Fibonacci, listas, texto interpolado y torres de Hanoi.
 

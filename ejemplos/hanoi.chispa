@@ -1,0 +1,9 @@
+# Torres de Hanoi con 4 discos
+funcion hanoi(n, desde, hasta, via) {
+  si n == 0 { devuelve }
+  hanoi(n - 1, desde, via, hasta)
+  muestra("disco {n}: {desde} → {hasta}")
+  hanoi(n - 1, via, hasta, desde)
+}
+
+hanoi(4, "A", "C", "B")

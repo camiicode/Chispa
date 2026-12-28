@@ -132,6 +132,22 @@ probar('mientras, repite, para, rompe y sigue', () => {
   igual(io.salida, ['1', '2', '4', '5', 'r0', 'r1', 'r2', 'sin nombre', 'sin nombre', '[0, 3, 6]']);
 });
 
+probar('un "si" al inicio de línea no se confunde con el "si" al final', () => {
+  const { io } = ejecutar([
+    'haz t = 10',
+    'fondo("#05060f")',
+    'si t > 5 {',
+    '  muestra("grande")',
+    '}',
+    'muestra("filtrado") si t > 5',
+    'muestra("no sale") si t < 5',
+    'fondo("#000")',
+    'si t < 5 { muestra("pequeño") } sino { muestra("otra vez grande") }',
+  ].join('\n'));
+  igual(io.salida, ['grande', 'filtrado', 'otra vez grande']);
+  deberiaFallar('fondo("#000") si verdad {', 'No entiendo', 1);
+});
+
 probar('funciones, recursión y argumentos', () => {
   const { io } = ejecutar([
     'funcion fib(n) {',
@@ -278,6 +294,8 @@ probar('los ejemplos se ejecutan sin errores', () => {
     const io = ioPrueba();
     const interp = new Chispa.Interprete(io, { limitePasos: 2000000 });
     try {
+      const problemas = Chispa.verificar(ej.codigo);
+      if (problemas.length) throw new Error('la revisión encontró: ' + Chispa.formatearError(new Chispa.ErrorChispa(problemas[0].mensaje, problemas[0].linea)));
       interp.ejecutar(ej.codigo);
       if (io.animacion) {
         for (const t of [0, 0.016, 1.3, 5.2]) {
@@ -285,7 +303,7 @@ probar('los ejemplos se ejecutan sin errores', () => {
           interp.llamar(io.animacion, [t], 0);
         }
         if (io.dibujos.length === 0) throw new Error('la animación no dibujó nada');
-      } else if (ej.nombre !== 'Puro lenguaje (consola)' && io.dibujos.length === 0) {
+      } else if (!ej.consola && io.dibujos.length === 0) {
         throw new Error('el ejemplo no dibujó nada');
       }
     } catch (e) {
@@ -302,6 +320,289 @@ probar('error dentro de animación informa su línea', () => {
     interp.llamar(io.animacion, [0], 0);
   } catch (e) { fallo = e; }
   igual(Chispa.formatearError(fallo), 'línea 3: No existe la variable "zz"');
+});
+
+probar('textos: contiene, busca, reemplaza, trozo e invierte', () => {
+  const { io } = ejecutar([
+    'haz s = "hola mundo hola"',
+    'muestra(contiene(s, "mundo"), contiene(s, "Mundo"), busca(s, "hola"), busca(s, "mundo"), busca(s, "x"))',
+    'muestra(reemplaza(s, "hola", "adiós"), "|", reemplaza(s, "zz", "!"))',
+    'muestra(trozo(s, 0, 4), trozo(s, -4), trozo(s, -100, 2), largo(trozo(s, 5, 2)), largo(trozo(s, 100)))',
+    'muestra(invierte("hola"), invierte(s), s)',
+    'haz t = "niño"',
+    'muestra(trozo(t, 1, 3), busca(t, "ñ"), contiene(t, "ñ"), busca(t, ""))',
+  ].join('\n'));
+  igual(io.salida, [
+    'verdad mentira 0 5 -1',
+    'adiós mundo adiós | hola mundo hola',
+    'hola hola ho 0 0',
+    'aloh aloh odnum aloh hola mundo hola',
+    'iñ 2 verdad 0',
+  ]);
+});
+
+probar('listas: inserta, borra, invierte, trozo, contiene, busca y ordena con comparador', () => {
+  const { io } = ejecutar([
+    'haz l = [1, 2, 3]',
+    'inserta(l, 0, 0)',
+    'inserta(l, 4, 9)',
+    'muestra(l)',
+    'muestra(borra(l, 0), borra(l, -1), l)',
+    'muestra(invierte(l), l, trozo(l, 1), trozo(l, -2), trozo(l, 0, 99))',
+    'muestra(contiene(l, 2), contiene(l, 7), busca(l, 3), busca(l, 7))',
+    'muestra(contiene([[1, 2]], [1, 2]), busca([[1, 2]], [1, 2]))',
+    'haz p = [["a", 2], ["b", 1], ["c", 2]]',
+    'haz q = ordena(p, funcion(a, b) { devuelve a[1] - b[1] })',
+    'muestra(q, p)',
+    'muestra(ordena([1, 5, 3], funcion(a, b) { devuelve b - a }), ordena(["b", "a", "c"]))',
+  ].join('\n'));
+  igual(io.salida, [
+    '[0, 1, 2, 3, 9]',
+    '0 9 [1, 2, 3]',
+    '[3, 2, 1] [1, 2, 3] [2, 3] [2, 3] [1, 2, 3]',
+    'verdad mentira 2 -1',
+    'verdad 0',
+    '[["b", 1], ["a", 2], ["c", 2]] [["a", 2], ["b", 1], ["c", 2]]',
+    '[5, 3, 1] ["a", "b", "c"]',
+  ]);
+});
+
+probar('errores de la biblioteca ampliada', () => {
+  deberiaFallar('reemplaza("abc", "", "x")', 'no esté vacío', 1);
+  deberiaFallar('haz x = 1\ntrozo("abc", 1.5)', 'número entero', 2);
+  deberiaFallar('trozo("abc", "1")', 'número entero', 1);
+  deberiaFallar('trozo(5, 0)', 'espera un texto o una lista', 1);
+  deberiaFallar('inserta([1], 5, 2)', 'fuera de rango', 1);
+  deberiaFallar('inserta([1], -1, 2)', 'fuera de rango', 1);
+  deberiaFallar('borra([1, 2], 9)', 'fuera de rango', 1);
+  deberiaFallar('invierte(5)', 'espera un texto o una lista', 1);
+  deberiaFallar('contiene(5, 1)', 'espera un texto, una lista o un diccionario', 1);
+  deberiaFallar('contiene("abc", 1)', 'debe ser un texto', 1);
+  deberiaFallar('quita([1, 2], 0)', 'solo recibe 1 argumento', 1);
+  deberiaFallar('ordena([1, 2], funcion(a, b) { devuelve "x" })', 'debe devolver un número', 1);
+  deberiaFallar('ordena([1, "a"])', 'sin mezclar', 1);
+});
+
+probar('diccionarios: crear, leer, escribir y utilidades', () => {
+  const { io } = ejecutar([
+    'haz d = diccionario()',
+    'd["nombre"] = "Ana"',
+    'd["edad"] = 30',
+    'd["edad"] += 2',
+    'muestra(d["nombre"], d["edad"], largo(d), tipo(d))',
+    'muestra(contiene(d, "edad"), contiene(d, "otro"), claves(d), valores(d))',
+    'haz e = diccionario()',
+    'e["b"] = 2',
+    'e["a"] = [1, 2]',
+    'haz f = diccionario()',
+    'f["a"] = [1, 2]',
+    'f["b"] = 2',
+    'muestra(e, e == f, e == d)',
+    'muestra(quita(e, "b"), largo(e), claves(e))',
+    'd["hijos"] = [["Luis", 4]]',
+    'muestra(d["hijos"][0][1], contiene(d["hijos"], ["Luis", 4]))',
+    'd["x"] = 1',
+    'quita(d, "x")',
+    'muestra(contiene(d, "x"), d)',
+  ].join('\n'));
+  igual(io.salida, [
+    'Ana 32 2 diccionario',
+    'verdad mentira ["nombre", "edad"] ["Ana", 32]',
+    '{"b": 2, "a": [1, 2]} verdad mentira',
+    '2 1 ["a"]',
+    '4 verdad',
+    'mentira {"nombre": "Ana", "edad": 32, "hijos": [["Luis", 4]]}',
+  ]);
+});
+
+probar('errores de diccionarios', () => {
+  deberiaFallar('haz d = diccionario()\nmuestra(d["x"])', 'no tiene la clave "x"', 2);
+  deberiaFallar('haz d = diccionario()\nd["x"] = 1\nmuestra(d[1])', 'deben ser texto', 3);
+  deberiaFallar('haz d = diccionario()\nd[2] = 1', 'deben ser texto', 2);
+  deberiaFallar('haz d = diccionario()\nd["x"] += 1', 'no tiene la clave "x"', 2);
+  deberiaFallar('haz d = diccionario()\nquita(d, "x")', 'no tiene la clave "x"', 2);
+  deberiaFallar('quita(diccionario())', 'necesita la clave', 1);
+  deberiaFallar('claves([1])', 'debe ser un diccionario', 1);
+  deberiaFallar('valores(1)', 'debe ser un diccionario', 1);
+  deberiaFallar('diccionario(1)', 'espera 0 argumentos y recibió 1', 1);
+  deberiaFallar('haz d = diccionario()\nmuestra(d + d)', 'No puedo sumar diccionario', 2);
+});
+
+probar('para ... en: recorre listas, textos y diccionarios', () => {
+  const { io } = ejecutar([
+    'haz total = 0',
+    'para x en [10, 20, 30] { total += x }',
+    'muestra(total)',
+    'haz letrasMayus = []',
+    'para letra en "hola" { agrega(letrasMayus, mayus(letra)) }',
+    'muestra(une(letrasMayus, ""))',
+    'haz d = diccionario()',
+    'd["a"] = 1',
+    'd["b"] = 2',
+    'haz salida = []',
+    'para k en d { agrega(salida, k + "=" + d[k]) }',
+    'muestra(une(salida, ","))',
+    'haz base = [1, 2, 3]',
+    'para n en base { agrega(base, n * 10) }',
+    'muestra(base)',
+    'haz fs = []',
+    'para c en ["a", "b"] { agrega(fs, funcion() { devuelve c }) }',
+    'muestra(fs[0](), fs[1]())',
+    'para x en 0..3 { si x == 1 { sigue } muestra(x) }',
+    'haz r = []',
+    'para x en [1, 2, 3, 4] { si x == 3 { rompe } agrega(r, x) }',
+    'muestra(r)',
+    'haz anidado = []',
+    'para n en 0..2 { para m en n..n+2 { agrega(anidado, m) } }',
+    'muestra(anidado)',
+  ].join('\n'));
+  igual(io.salida, ['60', 'HOLA', 'a=1,b=2', '[1, 2, 3, 10, 20, 30]', 'a b', '0', '2', '[1, 2]', '[0, 1, 1, 2]']);
+});
+
+probar('errores de para ... en', () => {
+  deberiaFallar('para x en 5 { }', '"para ... en" espera', 1);
+  deberiaFallar('haz d = diccionario()\nd["k"] = 1\npara x en d { x = 2 }', 'es fijo', 3);
+  deberiaFallar('para x en 0..3 { haz x = 1 }', 'es fijo', 1);
+  deberiaFallar('para x en [1, 2] { rompe }\nmuestra(x)', 'No existe la variable "x"', 2);
+});
+
+probar('intentar, atrapa y error()', () => {
+  const { io } = ejecutar([
+    'intentar {',
+    '  haz x = 1 / 0',
+    '} atrapa e {',
+    '  muestra("atrapé:", e["mensaje"], e["linea"] == 2)',
+    '}',
+    'haz r = 0',
+    'intentar { r = 10 } atrapa { r = -1 }',
+    'muestra(r)',
+    'funcion dividir(a, b) {',
+    '  si b == 0 { error("no puedo dividir entre cero") }',
+    '  devuelve a / b',
+    '}',
+    'muestra(dividir(10, 2))',
+    'intentar { dividir(1, 0) } atrapa e { muestra(e["mensaje"], tipo(e)) }',
+    'funcion f() {',
+    '  intentar { devuelve 7 } atrapa e { devuelve 0 }',
+    '}',
+    'muestra(f())',
+    'haz n = 0',
+    'para i en 0..5 {',
+    '  intentar { si i == 2 { rompe } n += 1 } atrapa e { n += 100 }',
+    '}',
+    'muestra(n)',
+    'intentar {',
+    '  intentar { error("interior") } atrapa e { error("exterior: " + e["mensaje"]) }',
+    '} atrapa e {',
+    '  muestra(e["mensaje"])',
+    '}',
+  ].join('\n'));
+  igual(io.salida, [
+    'atrapé: No puedo dividir entre cero verdad',
+    '10',
+    '5',
+    'no puedo dividir entre cero diccionario',
+    '7',
+    '2',
+    'exterior: interior',
+  ]);
+});
+
+probar('errores de intentar / atrapa / error()', () => {
+  deberiaFallar('error("boom")', 'boom', 1);
+  deberiaFallar('error()', 'espera 1 argumento y recibió 0', 1);
+  deberiaFallar('error(5)', 'debe ser un texto', 1);
+  deberiaFallar('intentar { error("x") } atrapa e { e = 1 }', 'es fijo', 1);
+  deberiaFallar('intentar { error("x") }', 'va "atrapa"', 1);
+  deberiaFallar('intentar { haz a = 1 } atrapa e { }\nmuestra(a)', 'No existe la variable "a"', 2);
+});
+
+probar('las funciones declaradas se conocen en todo el bloque', () => {
+  const { io } = ejecutar([
+    'muestra(par(10), impar(7))',
+    'muestra(siguiente())',
+    'funcion par(n) {',
+    '  si n == 0 { devuelve verdad }',
+    '  devuelve impar(n - 1)',
+    '}',
+    'funcion impar(n) {',
+    '  si n == 0 { devuelve mentira }',
+    '  devuelve par(n - 1)',
+    '}',
+    'funcion siguiente() { devuelve 42 }',
+  ].join('\n'));
+  igual(io.salida, ['verdad verdad', '42']);
+  const dentro = ejecutar('funcion exterior() {\n  devuelve interior()\n  funcion interior() { devuelve "dentro" }\n}\nmuestra(exterior())');
+  igual(dentro.io.salida, ['dentro']);
+});
+
+probar('errores de funciones declaradas', () => {
+  deberiaFallar('funcion f() { devuelve 1 }\nfuncion f() { devuelve 2 }', 'es fijo', 2);
+  deberiaFallar('haz f = 1\nfuncion f() { devuelve 2 }', 'es fijo', 1);
+  deberiaFallar('haz f = 1\nf = 2\nfuncion f() { devuelve 2 }', 'es fijo', 1);
+});
+
+probar('texto exige sus cinco argumentos', () => {
+  deberiaFallar('texto("hola", 5, 20, "#fff")', 'espera 5 argumentos y recibió 4', 1);
+  deberiaFallar('texto("hola", 5, 20, 0, "#fff")', 'mayor que cero', 1);
+  deberiaFallar('texto("hola", 5, 20, 16)', 'espera 5 argumentos y recibió 4', 1);
+  const { io } = ejecutar('texto("hola", 5, 20, 16, "#fff")');
+  igual(io.dibujos[0], ['texto', 'hola', 5, 20, 16, '#fff']);
+});
+
+probar('números: notación científica', () => {
+  const { io } = ejecutar('muestra(1e3, 2.5e-2, 1E2, 3e0, 1.5e+2, -2e3)');
+  igual(io.salida, ['1000 0.025 100 3 150 -2000']);
+});
+
+probar('verificador estático: detecta errores sin ejecutar', () => {
+  const lineas = (codigo) => Chispa.verificar(codigo).map((p) => p.linea + ':' + p.mensaje);
+  igual(lineas('muestra(zz)'), ['1:No existe la variable "zz"']);
+  igual(lineas('haz x = 1\nx = 2\nmuestra(x)'), []);
+  igual(lineas('x = 2'), ['1:No existe la variable "x". Créala primero con "haz x = …"']);
+  igual(lineas('fijo k = 1\nk = 2'), ['2:"k" es fijo y no se puede cambiar']);
+  igual(lineas('fijo k = 1\nhaz k = 2'), ['2:"k" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('haz k = 1\nfijo k = 2\nk = 3'), ['3:"k" es fijo y no se puede cambiar']);
+  igual(lineas('haz pi = 3'), ['1:"pi" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('muestra = 3'), ['1:"muestra" es fijo y no se puede cambiar']);
+  igual(lineas('devuelve 1'), ['1:"devuelve" solo funciona dentro de una función']);
+  igual(lineas('rompe'), ['1:"rompe" solo funciona dentro de un bucle']);
+  igual(lineas('sigue'), ['1:"sigue" solo funciona dentro de un bucle']);
+  igual(lineas('para i en 0..3 { sigue }'), []);
+  igual(lineas('para i en 0..3 {\n  funcion f() { rompe }\n}'), ['2:"rompe" solo funciona dentro de un bucle']);
+  igual(lineas('funcion f(a, a) { devuelve a }'), ['1:El parámetro "a" está repetido']);
+  igual(lineas('funcion f() { devuelve g() }\nfuncion g() { devuelve 1 }\nmuestra(f())'), []);
+  igual(lineas('si verdad {\n  haz w = 1\n}\nmuestra(w)'), ['4:No existe la variable "w"']);
+  igual(lineas('haz x = 1\nsi verdad {\n  haz x = 2\n  x = 3\n}'), []);
+  igual(lineas('intentar { error("x") } atrapa e { e = 1 }'), ['1:"e" es fijo y no se puede cambiar']);
+  igual(lineas('haz d = diccionario()\nd["a"] = 1\npara k en d { muestra(k) }'), []);
+  igual(lineas('haz a = 1\na(2)'), []);
+  igual(lineas('muestra(raiz(4), pi, ancho, tau, alto)'), []);
+  igual(lineas('muestra(f())\nfuncion f() { devuelve 1 }'), []);
+  igual(lineas('funcion f() { devuelve 1 }\nfuncion f() { devuelve 2 }'), ['2:"f" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('haz f = 1\nfuncion f() { devuelve 2 }'), ['1:"f" es fijo: no lo puedo definir otra vez']);
+  igual(lineas('error("x")'), []);
+  igual(lineas('funcion f() {\n  haz z = 1\n}\nmuestra(z)'), ['4:No existe la variable "z"']);
+  igual(lineas('haz l = [1, 2]\nl[0] += 1\nl[9] = 1'), []);
+  const sintaxis = Chispa.verificar('haz x = ');
+  igual(sintaxis.length, 1);
+  igual(sintaxis[0].linea, 1);
+  if (!sintaxis[0].mensaje.includes('No entiendo')) throw new Error('mensaje de sintaxis inesperado: ' + sintaxis[0].mensaje);
+});
+
+probar('las listas públicas del lenguaje coinciden con el intérprete', () => {
+  const interp = new Chispa.Interprete(ioPrueba());
+  const nativas = [];
+  const fijas = [];
+  for (const [nombre, ranura] of interp.global.vars) {
+    if (ranura.valor && ranura.valor.nativo) nativas.push(nombre);
+    else if (nombre !== 'ancho' && nombre !== 'alto') fijas.push(nombre);
+  }
+  igual(nativas.sort(), Chispa.NATIVAS.slice().sort());
+  igual(fijas.sort(), ['pi', 'tau']);
+  igual(Chispa.CONSTANTES.slice().sort(), ['alto', 'ancho', 'pi', 'tau']);
+  if (!Chispa.PALABRAS_CLAVE.includes('intentar') || !Chispa.PALABRAS_CLAVE.includes('atrapa')) throw new Error('faltan palabras clave nuevas');
+  igual(Chispa.LITERALES, ['verdad', 'mentira', 'nada']);
 });
 
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
