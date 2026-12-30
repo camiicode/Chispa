@@ -10,13 +10,7 @@ Lo marcado como **planificado** no está implementado todavía. No lo presentes 
 |---|---|---|---|
 | `MILESTONE-1.0.0` | 1.0.0 | Publicado | Núcleo del lenguaje (léxico, sintaxis, intérprete, biblioteca), IDE en el navegador, galería de ejemplos y pruebas unitarias. |
 | `MILESTONE-1.1.0` | 1.1.0 | Publicado | Diccionarios, `para … en`, `intentar`/`atrapa`, `error()`, biblioteca ampliada, verificador estático, CLI con REPL, elevación de funciones, documentación completa, pruebas de documentación, CI, plantillas y sitio web en GitHub Pages (`https://lab.camiicode.dev`). |
-
-## MILESTONE-1.2.0 — Módulos y biblioteca ampliada (planificado)
-
-- Cargar otros archivos `.chispa` (módulos) con una sentencia tipo `usar "ruta.chispa"`, con su propio ámbito y exportaciones explícitas.
-- Funciones de fecha y hora y de números aleatorios reproducibles (semilla) en la biblioteca estándar.
-- Iteración sobre diccionarios con clave y valor a la vez (por ejemplo, `para clave, valor en d`).
-- Operador de paso en rangos (`a..b..paso`) si la gramática lo admite sin ambigüedad.
+| `MILESTONE-1.2.0` | 1.2.0 | Publicado | Módulos con `usar` y `exporta`, fecha y hora (`ahora`, `fecha`, `tiempo`), azar reproducible con `semilla`, `para clave, valor en d` y rangos con paso (`a..b..paso`). |
 
 ## MILESTONE-1.3.0 — Herramientas de desarrollo (planificado)
 

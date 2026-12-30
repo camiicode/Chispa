@@ -56,7 +56,7 @@ Está dividido en secciones numeradas:
 3. **Valores**: `Funcion`, `tipoDe`, `esVerdad`, `aTexto`, `iguales`. Los valores de Chispa se representan con tipos de JavaScript: número → `number`, texto → `string`, booleano → `boolean`, lista → `Array`, diccionario → `Map`, nada → `null`, función → `Funcion` o `{ nativo: true, … }`.
 4. **Entornos** (`Entorno`): `vars` (`Map` nombre → `{ valor, fijo }`) y `padre`. `definir` rechaza redefinir un fijo del mismo ámbito; `obtener`/`asignar` recorren la cadena de ámbitos.
 5. **Validación de argumentos**: `revisarArgs`, `num`, `cad`, `entero`, `pinta`, `comoLista`, `comoDiccionario`, `comoFuncion`, `puntos`, `claveDeDiccionario`, `leerClave`, `recortarRango`. Todos lanzan `ErrorChispa` con mensajes en español que dicen qué argumento falló y qué tipo se recibió.
-6. **Intérprete** (`Interprete`): recorre el AST. Las sentencias de control interno (`devuelve`, `rompe`, `sigue`) se implementan con excepciones internas (`SenalDevolver`, `SenalRomper`, `SenalSeguir`) que no son `ErrorChispa`, de modo que `intentar` no las captura. Los bucles comparten `ejecutarBucle(total, valorEn, cuerpo, nombre, env, linea)`, que crea un ámbito por vuelta y define la variable del bucle como fija. Las funciones declaradas se elevan con `declararFunciones` al entrar en cada bloque. La biblioteca estándar se instala con `instalarNucleo`, que registra 53 funciones nativas con `nativo(nombre, fn)` y define las constantes.
+6. **Intérprete** (`Interprete`): recorre el AST. Las sentencias de control interno (`devuelve`, `rompe`, `sigue`) se implementan con excepciones internas (`SenalDevolver`, `SenalRomper`, `SenalSeguir`) que no son `ErrorChispa`, de modo que `intentar` no las captura. Los bucles comparten `ejecutarBucle(total, valorEn, cuerpo, nombre, env, linea)`, que crea un ámbito por vuelta y define la variable del bucle como fija. Las funciones declaradas se elevan con `declararFunciones` al entrar en cada bloque. La biblioteca estándar se instala con `instalarNucleo`, que registra 57 funciones nativas con `nativo(nombre, fn)` y define las constantes. Los módulos (`cargarModulo`) se ejecutan una sola vez por intérprete en un ámbito hijo del global y se guardan en caché; `usar` define sus exportaciones como fijas en el ámbito actual. `semilla` cambia el generador `this.generadorAzar` (mulberry32) que usa `aleatorio`.
 7. **Verificador estático** (`verificar`): recorre el AST con sus propios ámbitos (`nuevoAmbito`, `preDeclarar`, `bloqueHijo`, `bloqueBucle`, `revisarFuncion`, `revisarAsignacion`, `revisarSentencia`, `revisarExpresion`). No ejecuta nada y solo informa de errores seguros. Las listas `PALABRAS_CLAVE`, `LITERALES`, `NATIVAS` y `CONSTANTES` son la fuente única de verdad: las usan el verificador, el resaltado del IDE y las pruebas de consistencia.
 
 ### Nodos del árbol
@@ -70,8 +70,10 @@ Está dividido en secciones numeradas:
 | `si` | `cond`, `entonces`, `sino`, `linea` | El `si` final se representa como un `si` con `entonces` de una sentencia. |
 | `mientras` | `cond`, `cuerpo`, `linea` | |
 | `repite` | `veces`, `nombre`, `cuerpo`, `linea` | `nombre` puede ser `null`. |
-| `para` | `nombre`, `desde`, `hasta`, `cuerpo`, `linea` | Rango `a..b`. |
-| `paraCada` | `nombre`, `coleccion`, `cuerpo`, `linea` | Colección (lista, texto o diccionario). |
+| `para` | `nombre`, `desde`, `hasta`, `paso`, `cuerpo`, `linea` | Rango `a..b` o `a..b..paso` (`paso` es `null` si no se indica). |
+| `paraCada` | `nombre`, `nombre2`, `coleccion`, `cuerpo`, `linea` | Colección; `nombre2` es `null` salvo en `para clave, valor en d`. |
+| `usar` | `ruta`, `linea` | Ruta literal de un módulo. |
+| `exporta` | `nombres`, `linea` | Lista de nombres que el módulo exporta. |
 | `funcion` | `nombre`, `params`, `cuerpo`, `linea` | Sentencia o expresión (anónima con `nombre: null`). |
 | `devuelve` | `valor` o `null`, `linea` | |
 | `rompe`, `sigue` | `linea` | |
@@ -127,8 +129,8 @@ Códigos de salida: `0` bien, `1` error de lectura/revisión/ejecución, `2` uso
 
 | Archivo | Qué cubre |
 |---|---|
-| `pruebas.js` | 30 grupos: aritmética, textos, lógica, control de flujo, funciones y cierres, listas, diccionarios, `para … en`, `intentar`/`atrapa`, matemáticas, dibujo con `io` de mentira, animación, errores con su línea, verificador, consistencia de listas públicas, ejemplos del IDE. |
-| `pruebas-cli.js` | 11 pruebas: versión frente a `package.json`, ayuda, orden desconocida, ejecución de los ejemplos `.chispa`, verificación, `--sin-verificar`, errores de ejecución, archivos inexistentes, argumentos incorrectos, REPL con estado y multilínea, animación en consola. Usa archivos temporales en el directorio del sistema y los borra. |
+| `pruebas.js` | 35 grupos: aritmética, textos, lógica, control de flujo, funciones y cierres, listas, diccionarios, `para … en`, `intentar`/`atrapa`, matemáticas, dibujo con `io` de mentira, animación, errores con su línea, verificador, consistencia de listas públicas, ejemplos del IDE. |
+| `pruebas-cli.js` | 13 pruebas: versión frente a `package.json`, ayuda, orden desconocida, ejecución de los ejemplos `.chispa`, verificación, `--sin-verificar`, errores de ejecución, archivos inexistentes, argumentos incorrectos, REPL con estado y multilínea, animación en consola. Usa archivos temporales en el directorio del sistema y los borra. |
 | `pruebas-docs.js` | Extrae todos los bloques ```` ```chispa ```` y ```` ```chispa-error ```` de la documentación y comprueba que los primeros pasan el verificador y se ejecutan, y los segundos fallan. |
 | `pruebas-sitio.js` | Sincroniza la documentación con el sitio y comprueba el frontmatter, el IDE copiado, los enlaces reescritos, la portada, la barra lateral y el flujo de Pages. |
 
@@ -152,6 +154,8 @@ Los principios del lenguaje y los costes aceptados están en [especificacion.md]
 | Errores como `ErrorChispa(mensaje, linea)` | Pila de JavaScript | Mensajes en español, con línea, útiles para quien aprende y para el IDE. |
 | `devuelve`/`rompe`/`sigue` con excepciones internas | Banderas de retorno | Código más claro; `intentar` captura solo `ErrorChispa`, así que no se traga estas señales. |
 | Diccionarios con `Map` | Objetos JavaScript | Orden de inserción garantizado, claves solo de texto, sin herencia ni propiedades mágicas. |
+| Módulos con ámbito propio y exportaciones explícitas | Variables globales compartidas o importación implícita | Cada archivo oculta su estado interno; `usar`/`exporta` dejan claro qué entra y qué sale. El núcleo no toca archivos: el anfitrión pone el resolvedor. |
+| Azar con generador mulberry32 sembrado | `Math.random` siempre o generador propio complejo | Secuencias reproducibles e iguales en cualquier motor con pocas líneas. |
 | Variables de bucle fijas y un ámbito por vuelta | Variable reutilizada del ámbito exterior | Evita errores de cierre típicos (`funcion() { devuelve i }` dentro de un bucle). |
 | Elevación de funciones declaradas | Solo ejecución secuencial | Permite llamar a una función antes de su línea y hace que el verificador y el intérprete coincidan. |
 | Verificador conservador incluido en `lang.js` | Análisis de tipos completo o linter externo | Detecta los errores más frecuentes sin falsos positivos y sin herramientas extra. |
@@ -163,7 +167,7 @@ Los principios del lenguaje y los costes aceptados están en [especificacion.md]
 
 ## Seguridad
 
-- El lenguaje no expone `fs`, red, `eval`, temporizadores ni el objeto global de JavaScript. Solo existe lo que instala `instalarNucleo` y lo que haga el `io` anfitrión.
+- El lenguaje no expone `fs`, red, `eval`, temporizadores ni el objeto global de JavaScript. Solo existe lo que instala `instalarNucleo`, lo que haga el `io` anfitrión y los módulos que un resolvedor explícito decida entregar.
 - Los límites de pasos y de recursión protegen de bucles infinitos y de desbordar la pila.
 - Las funciones nativas validan cantidades y tipos de argumentos y lanzan `ErrorChispa`; las cosas que el lenguaje no controla (un `io` incompleto, por ejemplo) se muestran como `error interno: …` a través de `formatearError`, sin propagar pilas al usuario del IDE.
 - El IDE no usa `innerHTML` con texto del usuario: el resaltado escapa `&`, `<` y `>` antes de construir los `<span>`; el resto de la interfaz usa `textContent`.

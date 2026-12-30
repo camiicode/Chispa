@@ -95,10 +95,12 @@ largas: Chispa, enciende
 - Tipos: número, texto, booleano (`verdad`, `mentira`), lista `[…]`, diccionario (`diccionario()`), función, `nada`.
 - Textos: `"hola {nombre}"` interpola; escapes `\n \t \r \" \\ \{ \}`; índices y `largo` cuentan caracteres Unicode; `l[i]` admite negativos.
 - Operadores: `+ - * / % **`, `== != < > <= >=`, `y`, `o`, `no`. Precedencia: `**` (derecha) > `-` unario > `* / %` > `+ -` > comparaciones > `== !=` > `no` > `y` > `o`.
-- Control: `si cond { } sino si cond { } sino { }`; `mientras cond { }`; `repite n veces como i { }`; `para i en a..b { }` (el final no entra); `para x en coleccion { }`; `rompe`; `sigue`; `sentencia si cond`.
+- Control: `si cond { } sino si cond { } sino { }`; `mientras cond { }`; `repite n veces como i { }`; `para i en a..b { }` (el final no entra); `para i en a..b..paso { }` (paso distinto de 0, puede ser negativo); `para x en coleccion { }`; `para clave, valor en d { }` (solo diccionarios); `rompe`; `sigue`; `sentencia si cond`.
 - Funciones: `funcion nombre(a, b) { devuelve valor }` y anónimas `funcion(x) { devuelve x * 2 }`. Las declaradas se conocen en todo su bloque. Las llamadas exigen el número exacto de argumentos.
 - Listas: `agrega`, `quita`, `inserta`, `borra`, `suma`, `rango`, `ordena`, `trozo`, `invierte`, `contiene`, `busca`, `mapea`, `filtra`, `acumula`.
-- Diccionarios: `d = diccionario()`; `d["clave"] = valor`; `d["clave"]`; `contiene(d, "clave")`; `claves(d)`; `valores(d)`; `quita(d, "clave")`; `para k en d { }`. Claves solo de texto.
+- Diccionarios: `d = diccionario()`; `d["clave"] = valor`; `d["clave"]`; `contiene(d, "clave")`; `claves(d)`; `valores(d)`; `quita(d, "clave")`; `para k en d { }`; `para k, v en d { }`. Claves solo de texto.
+- Módulos: `usar "ruta.chispa"` (ruta literal, relativa al archivo que importa) y `exporta nombre1, nombre2` en el módulo. El módulo tiene su propio ámbito; lo no exportado no se ve fuera. Lo importado es fijo. En el IDE no hay archivos: `usar` falla salvo que el anfitrión pase un resolvedor.
+- Fecha y azar: `ahora()` (ms desde 1970, UTC), `fecha([instante])` (diccionario UTC con `anio`, `mes`, `dia`, `hora`, `minuto`, `segundo`, `milisegundo`, `dia_semana`), `tiempo(anio, mes, dia, [hora, minuto, segundo])`. `semilla(n)` fija la semilla de `aleatorio(a, b)`.
 - Textos: `divide`, `letras`, `une`, `mayus`, `minus`, `recorta`, `reemplaza`, `trozo`, `invierte`, `contiene`, `busca`, `cadena`.
 - Errores: `error("mensaje")`; `intentar { … } atrapa e { e["mensaje"], e["linea"] }`; `atrapa` sin nombre también vale.
 - Dibujo: `fondo`, `rect`, `circulo`, `aro`, `brillo`, `linea`, `camino`, `poligono`, `texto(cadena, x, y, tamano, color)` (5 argumentos), `color(r, g, b, alfa)`.
@@ -108,7 +110,7 @@ largas: Chispa, enciende
 ### Trampas frecuentes
 
 1. **`y`, `o`, `no` son palabras clave** (también `para`, `si`, `en`, `como`, `no`…). No las uses como nombres de variable: para coordenadas usa `px`, `py`; para comparadores, `a`, `b`.
-2. **`a..b` no incluye `b`** y solo avanza de uno en uno. `1..10` da del 1 al 9. No hay paso configurable: multiplica dentro del bucle.
+2. **`a..b` no incluye `b`**. `1..10` da del 1 al 9. Con `a..b..paso` se avanza `paso` (positivo o negativo; `0` es error): `0..10..2` da `0, 2, 4, 6, 8`. El primer valor se ajusta con `ceil(desde)` si el paso es positivo y con `floor(desde)` si es negativo.
 3. **`repite n veces como i`** da `i = 0 … n-1`. Sin `como` no hay variable.
 4. La variable de un bucle y los fijos **no se pueden reasignar** (`"i" es fijo y no se puede cambiar`).
 5. **Cada bloque `{ }` es un ámbito nuevo**: un `haz` dentro de un `si` no existe fuera. Declara antes o devuelve el valor.
@@ -116,7 +118,7 @@ largas: Chispa, enciende
 7. Las llamadas necesitan **todos** los argumentos: no hay valores por defecto. `texto("hola", x, y, "#fff")` falla: faltan 5 argumentos. `ordena(l, comparador)` y `une(l, separador)` usan el opcional solo si lo pasas.
 8. **`+`** concatena si uno de los lados es texto (`"n=" + 5`); entre listas une; `número + booleano` falla. `-`, `*`, `/`, `%`, `**` solo aceptan números.
 9. **Dividir entre cero es un error** (`1 / 0`, `x % 0`), no `infinito`.
-10. **Diccionarios**: claves solo de texto; leer una clave inexistente es error; `d[k] += 1` solo si `k` ya existe; `quita(d, k)` exige la clave. Comprueba con `contiene(d, k)` antes de leer si puede faltar.
+10. **Diccionarios**: claves solo de texto; leer una clave inexistente es error; `d[k] += 1` solo si `k` ya existe; `quita(d, k)` exige la clave. Comprueba con `contiene(d, k)` antes de leer si puede faltar. `para k, v en d` da clave y valor; con dos nombres solo vale un diccionario.
 11. **`intentar` no atrapa `devuelve`, `rompe` ni `sigue`**; `atrapa e` recibe un diccionario (`e["mensaje"]`, `e["linea"]`), no un texto.
 12. **En la terminal no hay lienzo**: las funciones de dibujo no hacen nada y `animar` ejecuta un solo cuadro con `t = 0`.
 13. **Límites**: 2 000 000 de pasos (2 500 000 por cuadro en el IDE) y 1200 llamadas anidadas. Un `mientras verdad` sin salida es un error.
@@ -128,6 +130,9 @@ largas: Chispa, enciende
 19. `devuelve` en el nivel superior es error; `devuelve` sin valor devuelve `nada`.
 20. Los errores se informan con la línea de la operación que falla (dentro de una función, la línea de la función, no la de la llamada).
 21. El `si` al final (`muestra("x") si cond`) debe ir en la **misma línea** que la expresión. Un `si` al principio de una línea es siempre una sentencia `si` normal, aunque la línea anterior acabe en una llamada o expresión.
+22. **Módulos**: `usar` solo acepta un texto literal, no una variable ni interpolación. Separa las exportaciones con `exporta` en el módulo; no hay `exporta funcion …` ni `usar … como …`. Repetir `usar` en el mismo ámbito es inocuo, pero dos módulos que exportan el mismo nombre chocan (los imports son fijos). En el IDE del navegador no hay archivos: prueba los módulos con `chispa ejecutar`.
+23. **Fecha y hora son UTC** (no la hora local). `fecha()` devuelve un diccionario, no un texto; formatea con interpolación: `"{f[\"anio\"]}-{f[\"mes\"]}"`. `tiempo` rechaza fechas imposibles como el 30 de febrero.
+24. **`aleatorio` sin `semilla`** no es reproducible; con `semilla(n)` la secuencia es igual siempre, pero `semilla` cambia el generador global del intérprete y afecta a todo `aleatorio` posterior.
 
 ## 5. Definición de «terminado»
 

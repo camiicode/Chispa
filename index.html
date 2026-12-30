@@ -80,8 +80,9 @@
             <li><code>si cond { … } sino { … }</code></li>
             <li><code>mientras cond { … }</code></li>
             <li><code>repite 10 veces como i { … }</code> (i va de 0 a 9).</li>
-            <li><code>para i en 0..10 { … }</code> (el 10 no entra).</li>
+            <li><code>para i en 0..10 { … }</code> (el 10 no entra) o <code>para i en 0..10..2</code> con paso.</li>
             <li><code>para x en lista { … }</code> recorre listas, textos y diccionarios (en un diccionario, <code>x</code> es cada clave).</li>
+            <li><code>para clave, valor en d { … }</code> recorre un diccionario con clave y valor.</li>
             <li><code>rompe</code> sale del bucle; <code>sigue</code> salta a la siguiente vuelta.</li>
             <li><code>muestra("par") si x % 2 == 0</code> ejecuta solo si se cumple.</li>
             <li><code>intentar { … } atrapa e { … }</code> atrapa un error; <code>e["mensaje"]</code> y <code>e["linea"]</code> explican qué pasó. <code>error("…")</code> lanza un error.</li>
@@ -127,7 +128,7 @@
             <li><code>d["nombre"] = "Ana"</code> guarda un valor; <code>d["nombre"]</code> lo lee.</li>
             <li>Leer una clave que no existe da error: compruébala con <code>contiene(d, "nombre")</code>.</li>
             <li><code>claves(d)</code>, <code>valores(d)</code>, <code>largo(d)</code>, <code>quita(d, "nombre")</code>.</li>
-            <li><code>para clave en d { … }</code> recorre las claves.</li>
+            <li><code>para clave en d { … }</code> recorre las claves; <code>para clave, valor en d { … }</code> da clave y valor.</li>
           </ul>
         </section>
 
@@ -136,10 +137,20 @@
           <ul>
             <li><code>raiz</code>, <code>abs</code>, <code>sen</code>, <code>cos</code>, <code>tan</code></li>
             <li><code>piso</code>, <code>techo</code>, <code>redondea</code>, <code>min</code>, <code>max</code>, <code>limita(x, a, b)</code></li>
-            <li><code>aleatorio(a, b)</code> da un número al azar entre a y b.</li>
+            <li><code>aleatorio(a, b)</code> da un número al azar entre a y b; <code>semilla(n)</code> lo hace reproducible.</li>
+            <li><code>ahora()</code> da milisegundos UTC; <code>fecha(instante)</code> devuelve un diccionario con año, mes, día, hora…; <code>tiempo(anio, mes, dia, hora, minuto, segundo)</code> arma un instante UTC.</li>
             <li><code>pi</code> y <code>tau</code> ya existen.</li>
             <li><code>largo</code>, <code>mayus</code>, <code>minus</code>, <code>recorta</code>, <code>divide(s, sep)</code>, <code>letras(s)</code>, <code>cadena(x)</code>, <code>tipo(x)</code></li>
             <li><code>contiene(s, parte)</code>, <code>busca(s, parte)</code>, <code>reemplaza(s, viejo, nuevo)</code>, <code>trozo(s, a, b)</code>, <code>invierte(s)</code></li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>Módulos</h3>
+          <ul>
+            <li><code>usar "util.chispa"</code> carga otro archivo (ruta relativa al que importa).</li>
+            <li>En el módulo, <code>exporta nombre1, nombre2</code> decide qué sale de su ámbito.</li>
+            <li>Lo importado es fijo; lo no exportado no se ve fuera. En el IDE no hay archivos: pruébalo con la CLI.</li>
           </ul>
         </section>
 

@@ -45,8 +45,10 @@ En la terminal se ve `¡Hola, mundo!` (en consola las funciones de dibujo no hac
 ## Qué sabe hacer Chispa
 
 - Valores: números, textos, booleanos, listas, diccionarios, funciones y `nada`.
-- Control: `si` / `sino si` / `sino`, `mientras`, `repite … veces`, `para i en a..b`, `para x en lista`, `rompe` y `sigue`.
+- Control: `si` / `sino si` / `sino`, `mientras`, `repite … veces`, `para i en a..b..paso`, `para x en lista`, `para clave, valor en diccionario`, `rompe` y `sigue`.
 - Funciones con cierres, recursión y funciones anónimas.
+- Módulos: `usar "util.chispa"` carga otro archivo en su propio ámbito y trae solo lo que declara con `exporta`.
+- Fecha y hora en UTC (`ahora`, `fecha`, `tiempo`) y azar reproducible con `semilla(n)` y `aleatorio(a, b)`.
 - Errores controlados: `intentar { … } atrapa e { … }` y `error("…")`.
 - Textos con interpolación (`"Hola, {nombre}"`) y una biblioteca cómoda: `divide`, `une`, `contiene`, `busca`, `reemplaza`, `trozo`, `invierte`, `mayus`, `minus`…
 - Listas y diccionarios con utilidades: `mapea`, `filtra`, `acumula`, `ordena` (con comparador opcional), `inserta`, `borra`, `claves`, `valores`…
@@ -104,7 +106,7 @@ El núcleo de Chispa no tiene dependencias: solo necesita Node.js 18 o superior 
 
 ## Estado
 
-Versión **1.1.0** (`MILESTONE-1.1.0`). Estable para programas de consola, de dibujo y de animación. Lo que viene después está en [ROADMAP.md](ROADMAP.md).
+Versión **1.2.0** (`MILESTONE-1.2.0`). Estable para programas de consola, de dibujo y de animación. Lo que viene después está en [ROADMAP.md](ROADMAP.md).
 
 ## Contribuir
 
