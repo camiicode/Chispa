@@ -7,7 +7,7 @@ Chispa se publica como sitio estático en **https://lab.camiicode.dev** con GitH
 | Ruta | Contenido |
 |---|---|
 | `/` | Portada promocional: qué es Chispa, ejemplos de código, características, inicio rápido y tarjetas de la documentación. |
-| `/ide/` | El IDE de Chispa (`index.html`, `ide.js`, `lang.js`, `chispa.css`, `ejemplos.js`), con un botón **Documentación**. |
+| `/ide/` | El IDE de Chispa (`index.html`, `ide.js`, `lang.js`, `chispa.css`, `ejemplos.js`), con los botones **← Volver a la web** y **Documentación**. |
 | `/docs/` | Índice de la documentación con una tarjeta por documento, búsqueda y navegación lateral. |
 | `/docs/manual/` | Manual del lenguaje. |
 | `/docs/biblioteca/` | Biblioteca estándar. |
@@ -30,7 +30,7 @@ Las páginas de documentación son HTML estático. Starlight añade búsqueda (P
 El sitio vive en `web/`. Astro y Starlight son dependencias de desarrollo: el núcleo del lenguaje (`lang.js`, la CLI y las pruebas) sigue sin dependencias. Solo hay que instalarlas para construir la web.
 
 1. `web/scripts/sincronizar.cjs` lee los documentos Markdown del repositorio (`docs/*.md`, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `CHANGELOG.md` y `README.md`). A cada uno le quita el `H1`, le añade `title` y `description` en el frontmatter y lo copia a `web/src/content/docs/docs/`, con la ruta `/docs/<slug>/`.
-2. El mismo script reescribe los enlaces relativos (`.md` → `/docs/<slug>/`, `index.html` → `/ide/`) y copia el IDE a `web/public/ide/`, con el botón **Documentación** en el marcador `<!-- sitio:documentacion -->`.
+2. El mismo script reescribe los enlaces relativos (`.md` → `/docs/<slug>/`, `index.html` → `/ide/`) y copia el IDE a `web/public/ide/`, con el botón **Documentación** en el marcador `<!-- sitio:documentacion -->` y **← Volver a la web** en `<!-- sitio:inicio -->`.
 3. Starlight genera las páginas con la navegación de `web/astro.config.mjs`. Un documento nuevo se publica cuando aparece en `PAGINAS` y en la barra lateral.
 4. `web/scripts/verificar.cjs` comprueba el resultado en `web/dist/`: portada, IDE, las trece páginas de documentación y los enlaces internos.
 
