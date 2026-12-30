@@ -11,7 +11,7 @@ Chispa no es un juguete de una tarde: tiene especificación, referencia de bibli
 ## Pruébalo ahora
 
 - **En línea:** abre **https://lab.camiicode.dev** (el IDE) o su [documentación](https://lab.camiicode.dev/docs/).
-- **En el navegador:** abre [`index.html`](index.html) con doble clic. No hace falta servidor, ni instalar nada, ni conexión.
+- **En el navegador:** abre [`app/index.html`](app/index.html) con doble clic. No hace falta servidor, ni instalar nada, ni conexión.
 - **En la terminal** (necesitas Node.js 18 o superior):
 
 ```bash
@@ -77,11 +77,12 @@ En la terminal se ve `¡Hola, mundo!` (en consola las funciones de dibujo no hac
 
 ```text
 Chispa/
-├── index.html          IDE en el navegador (editor, consola y lienzo)
-├── ide.js              Lógica del IDE: resaltado, consola, lienzo y verificación
-├── chispa.css          Estilos del IDE
+├── app/                IDE en el navegador
+│   ├── index.html      Estructura y editor (se abre con doble clic)
+│   ├── ide.js          Resaltado, consola, lienzo y verificación
+│   ├── chispa.css      Estilos del IDE
+│   └── ejemplos.js     Galería de ejemplos del IDE
 ├── lang.js             Núcleo: léxico, sintaxis, intérprete, biblioteca y verificador
-├── ejemplos.js         Galería de ejemplos del IDE
 ├── ejemplos/           Programas .chispa para la CLI
 ├── bin/chispa.js       Herramienta de línea de comandos
 ├── pruebas.js          Pruebas unitarias del núcleo

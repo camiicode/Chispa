@@ -16,6 +16,13 @@ const PUBLICO = path.join(WEB, 'public', 'ide');
 const REPO = 'https://github.com/camiicode/Chispa';
 
 const IDE = ['index.html', 'ide.js', 'lang.js', 'chispa.css', 'ejemplos.js'];
+const IDE_ORIGEN = {
+  'index.html': path.join('app', 'index.html'),
+  'ide.js': path.join('app', 'ide.js'),
+  'chispa.css': path.join('app', 'chispa.css'),
+  'ejemplos.js': path.join('app', 'ejemplos.js'),
+  'lang.js': 'lang.js',
+};
 const MARCADOR_DOCS = '<!-- sitio:documentacion -->';
 const MARCADOR_INICIO = '<!-- sitio:inicio -->';
 
@@ -95,10 +102,11 @@ function indiceDocs() {
 }
 
 function sincronizarIde() {
-  for (const f of IDE) fs.copyFileSync(path.join(RAIZ, f), path.join(PUBLICO, f));
+  for (const f of IDE) fs.copyFileSync(path.join(RAIZ, IDE_ORIGEN[f]), path.join(PUBLICO, f));
   const ruta = path.join(PUBLICO, 'index.html');
   let html = fs.readFileSync(ruta, 'utf8');
   html = html
+    .replace('<script src="../lang.js"></script>', '<script src="lang.js"></script>')
     .replace(MARCADOR_INICIO, '<a class="boton boton-fantasma" href="/">← Volver a la web</a>')
     .replace(MARCADOR_DOCS, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>')
     .replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>');

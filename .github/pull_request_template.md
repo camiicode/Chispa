@@ -13,7 +13,7 @@
 - [ ] La documentación necesaria está actualizada (`docs/`, guía de bolsillo, `README.md`).
 - [ ] `CHANGELOG.md` tiene una entrada si el cambio se nota desde fuera.
 - [ ] No hay dependencias nuevas sin justificar.
-- [ ] Los ejemplos (`ejemplos.js` y `ejemplos/*.chispa`) siguen funcionando.
+- [ ] Los ejemplos (`app/ejemplos.js` y `ejemplos/*.chispa`) siguen funcionando.
 
 ## Notas para quien revisa
 

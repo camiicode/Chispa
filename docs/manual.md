@@ -30,7 +30,7 @@ Guarda el programa en un archivo `hola.chispa` y ejecútalo de una de estas dos 
 node bin/chispa.js ejecutar hola.chispa
 ```
 
-o abre `index.html`, pega el código en el editor y pulsa **Ejecutar** (o `Ctrl + Enter`).
+o abre `app/index.html`, pega el código en el editor y pulsa **Ejecutar** (o `Ctrl + Enter`).
 
 ## 2. Variables, constantes y tipos
 

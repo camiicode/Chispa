@@ -171,7 +171,7 @@ Los ámbitos son instancias de `Entorno` con `vars` (un `Map` de nombre → `{ v
 </script>
 ```
 
-En el navegador, `Chispa` es `window.Chispa`. El IDE (`ide.js`) es un ejemplo completo de uso: define un `io` sobre un `<canvas>` 2D y llama a `Chispa.verificar` antes de ejecutar.
+En el navegador, `Chispa` es `window.Chispa`. El IDE (`app/ide.js`) es un ejemplo completo de uso: define un `io` sobre un `<canvas>` 2D y llama a `Chispa.verificar` antes de ejecutar.
 
 ## Formato de los tokens y del árbol
 
