@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
 
   class ErrorChispa extends Error {
     constructor(mensaje, linea) {
@@ -41,6 +41,25 @@
     'animar', 'detener',
   ];
   const CONSTANTES = ['pi', 'tau', 'ancho', 'alto'];
+  /* Firma de cada nativa: [mínimo, máximo] de argumentos. Es la misma
+     información que usan las nativas al validar y el verificador estático. */
+  const ARIDADES = {
+    muestra: [0, Infinity], error: [1, 1],
+    raiz: [1, 1], abs: [1, 1], sen: [1, 1], cos: [1, 1], tan: [1, 1],
+    piso: [1, 1], techo: [1, 1], redondea: [1, 1], min: [2, 2], max: [2, 2],
+    aleatorio: [2, 2], semilla: [1, 1], limita: [3, 3],
+    ahora: [0, 0], fecha: [0, 1], tiempo: [3, 6],
+    largo: [1, 1], mayus: [1, 1], minus: [1, 1], recorta: [1, 1],
+    divide: [2, 2], letras: [1, 1], cadena: [1, 1], contiene: [2, 2], busca: [2, 2],
+    reemplaza: [3, 3], trozo: [2, 3], invierte: [1, 1],
+    une: [1, 2], agrega: [2, 2], quita: [1, 2], inserta: [3, 3], borra: [2, 2],
+    suma: [1, 1], rango: [2, 2], ordena: [1, 2], mapea: [2, 2], filtra: [2, 2],
+    acumula: [3, 3], tipo: [1, 1],
+    diccionario: [0, 0], claves: [1, 1], valores: [1, 1],
+    fondo: [1, 1], rect: [5, 5], circulo: [4, 4], aro: [4, 5], brillo: [4, 4],
+    linea: [5, 6], poligono: [2, 2], camino: [2, 3], texto: [5, 5], color: [3, 4],
+    animar: [1, 1], detener: [0, 0],
+  };
   const OPERADORES = [
     '**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..',
     '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ',',
@@ -811,9 +830,21 @@
       const ast = analizar(codigo);
       this.pasos = 0; this.profundidad = 0; this.bucle = 0;
       this.actualizarMedidas();
+      let ultimo = null;
       try {
         this.declararFunciones(ast.cuerpo, this.global);
-        for (const s of ast.cuerpo) { if (s.tipo !== 'funcion') this.ejecutarSentencia(s, this.global); }
+        for (const s of ast.cuerpo) {
+          if (s.tipo === 'funcion') continue;
+          if (s.tipo === 'expresion') {
+            /* Las expresiones sueltas del nivel superior devuelven su valor (lo usa el REPL). */
+            this.paso(s.linea);
+            this.linea = s.linea;
+            ultimo = this.evaluar(s.expr, this.global);
+          } else {
+            this.ejecutarSentencia(s, this.global);
+            ultimo = null;
+          }
+        }
       } catch (e) {
         if (e instanceof SenalDevolver) throw new ErrorChispa('"devuelve" solo funciona dentro de una función', this.linea);
         if (e instanceof SenalRomper) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', this.linea);
@@ -821,7 +852,7 @@
         if (e instanceof RangeError) throw new ErrorChispa('Demasiada recursión: una función se llama sin parar', this.linea);
         throw e;
       }
-      return null;
+      return ultimo == null ? null : ultimo;
     }
 
     ejecutarBloque(lista, env) {
@@ -1526,9 +1557,10 @@
   }
 
   /* ============ 7. VERIFICADOR ESTÁTICO ============ */
-  /* Revisa el programa sin ejecutarlo. Devuelve una lista de { linea, mensaje }.
-     Solo informa de errores que con seguridad ocurririan: no es un analizador de tipos. */
-  function verificar(codigo, opcionesVerificacion) {
+  /* Revisa el programa sin ejecutarlo. Devuelve { errores, avisos }, cada uno
+     una lista de { linea, mensaje }. Solo informa de errores seguros; los
+     avisos (variables sin usar) no impiden ejecutar. */
+  function revisar(codigo, opcionesVerificacion) {
     opcionesVerificacion = opcionesVerificacion || {};
     const opciones = opcionesVerificacion;
     const rutaActual = opcionesVerificacion.rutaArchivo || null;
@@ -1536,11 +1568,13 @@
     try {
       ast = analizar(codigo);
     } catch (e) {
-      if (e instanceof ErrorChispa) return [{ linea: e.linea, mensaje: e.message }];
+      if (e instanceof ErrorChispa) return { errores: [{ linea: e.linea, mensaje: e.message }], avisos: [] };
       throw e;
     }
     const problemas = [];
+    const avisos = [];
     const reportar = (linea, mensaje) => problemas.push({ linea: linea || 0, mensaje: mensaje });
+    const avisar = (linea, mensaje) => avisos.push({ linea: linea || 0, mensaje: mensaje });
 
     function nuevoAmbito(padre, enFuncion, enBucle) {
       return {
@@ -1549,13 +1583,22 @@
         enBucle: enBucle === undefined ? (padre ? padre.enBucle : false) : !!enBucle,
         declarados: new Set(),
         estado: new Map(),
+        esGlobal: !padre,
       };
     }
 
     function preDeclarar(lista, ambito) {
       for (const s of lista) {
-        if (s.tipo === 'decl') ambito.declarados.add(s.nombre);
-        else if (s.tipo === 'funcion') definirEnAmbito(s.nombre, true, s.linea, ambito);
+        if (s.tipo === 'decl') {
+          ambito.declarados.add(s.nombre);
+          if (!ambito.estado.has(s.nombre)) {
+            /* Se marca no fijo hasta visitar la declaración; así "fijo k = 1"
+               no se acusa a sí mismo de redefinirse. */
+            ambito.estado.set(s.nombre, { fijo: false, leido: false, tipo: 'variable', linea: s.linea });
+          }
+        } else if (s.tipo === 'funcion') {
+          definirEnAmbito(s.nombre, true, s.linea, ambito, 'función');
+        }
       }
       for (const s of lista) {
         if (s.tipo !== 'usar') continue;
@@ -1565,7 +1608,7 @@
           for (const nombre of nombres) {
             if (!ambito.declarados.has(nombre)) {
               ambito.declarados.add(nombre);
-              ambito.estado.set(nombre, { fijo: true });
+              ambito.estado.set(nombre, { fijo: true, leido: false, tipo: 'variable', linea: s.linea });
             }
           }
         } catch (e) {
@@ -1591,11 +1634,32 @@
       return !!(e && e.fijo);
     }
 
-    function definirEnAmbito(nombre, fijo, linea, ambito) {
+    function marcarLeido(nombre, ambito) {
+      const a = buscarAmbito(nombre, ambito);
+      if (!a) return;
+      const e = a.estado.get(nombre);
+      if (e) e.leido = true;
+    }
+
+    function definirEnAmbito(nombre, fijo, linea, ambito, tipo) {
       const previo = ambito.estado.get(nombre);
       if (previo && previo.fijo) reportar(linea, `"${nombre}" es fijo: no lo puedo definir otra vez`);
       ambito.declarados.add(nombre);
-      ambito.estado.set(nombre, { fijo: !!fijo });
+      ambito.estado.set(nombre, {
+        fijo: !!fijo,
+        leido: previo ? !!previo.leido : false,
+        tipo: tipo || 'variable',
+        linea: linea,
+      });
+    }
+
+    function finalizarAmbito(ambito) {
+      for (const [nombre, info] of ambito.estado) {
+        if (info.leido || nombre.startsWith('_')) continue;
+        if (info.tipo === 'función') avisar(info.linea, `La función "${nombre}" no se usa`);
+        else if (info.tipo === 'parámetro') avisar(info.linea, `El parámetro "${nombre}" no se usa`);
+        else avisar(info.linea, `La variable "${nombre}" no se usa`);
+      }
     }
 
     function revisarLista(lista, ambito) {
@@ -1610,35 +1674,83 @@
       }
       preDeclarar(lista, a);
       revisarLista(lista, a);
+      finalizarAmbito(a);
     }
 
     function bloqueBucle(cuerpo, padre, nombres) {
       const a = nuevoAmbito(padre, undefined, true);
       for (const nombre of [].concat(nombres)) {
         a.declarados.add(nombre);
-        a.estado.set(nombre, { fijo: true });
+        a.estado.set(nombre, { fijo: true, leido: false, tipo: 'variable', linea: 0 });
       }
       preDeclarar(cuerpo, a);
       revisarLista(cuerpo, a);
+      finalizarAmbito(a);
     }
 
     function revisarFuncion(params, cuerpo, padre, linea) {
       const a = nuevoAmbito(padre, true, false);
       for (const p of params) {
         if (a.declarados.has(p)) reportar(linea, `El parámetro "${p}" está repetido`);
-        else { a.declarados.add(p); a.estado.set(p, { fijo: false }); }
+        else { a.declarados.add(p); a.estado.set(p, { fijo: false, leido: false, tipo: 'parámetro', linea: linea }); }
       }
       preDeclarar(cuerpo, a);
       revisarLista(cuerpo, a);
+      finalizarAmbito(a);
+    }
+
+    function distanciaEdicion(a, b) {
+      const m = a.length, n = b.length;
+      const fila = new Array(n + 1);
+      for (let j = 0; j <= n; j++) fila[j] = j;
+      for (let i = 1; i <= m; i++) {
+        let anterior = fila[0];
+        fila[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const actual = fila[j];
+          const coste = a[i - 1] === b[j - 1] ? 0 : 1;
+          fila[j] = Math.min(fila[j] + 1, fila[j - 1] + 1, anterior + coste);
+          anterior = actual;
+        }
+      }
+      return fila[n];
+    }
+
+    function sugerencia(nombre, ambito) {
+      if (nombre.length < 3) return '';
+      const candidatos = new Set(NATIVAS.concat(CONSTANTES));
+      let a = ambito;
+      while (a) {
+        for (const n of a.declarados) candidatos.add(n);
+        a = a.padre;
+      }
+      const limite = nombre.length <= 4 ? 1 : 2;
+      let mejor = null;
+      let mejorDistancia = Infinity;
+      for (const c of candidatos) {
+        if (c === nombre) continue;
+        const d = distanciaEdicion(nombre, c);
+        if (d <= limite && d < mejorDistancia) { mejor = c; mejorDistancia = d; }
+      }
+      return mejor ? `. ¿Quisiste decir "${mejor}"?` : '';
+    }
+
+    function mensajeArgumentos(nombre, min, max, recibidos) {
+      const espera = min === max
+        ? `${min} argumento${min === 1 ? '' : 's'}`
+        : `entre ${min} y ${max} argumentos`;
+      return `"${nombre}" espera ${espera} y recibió ${recibidos}`;
     }
 
     function revisarAsignacion(s, ambito) {
       if (s.objetivo.tipo === 'variable') {
         const nombre = s.objetivo.nombre;
         if (!buscarAmbito(nombre, ambito)) {
-          reportar(s.linea, `No existe la variable "${nombre}". Créala primero con "haz ${nombre} = …"`);
+          reportar(s.linea, `No existe la variable "${nombre}". Créala primero con "haz ${nombre} = …"${sugerencia(nombre, ambito)}`);
         } else if (esFijo(nombre, ambito)) {
           reportar(s.linea, `"${nombre}" es fijo y no se puede cambiar`);
+        } else if (s.op !== '=') {
+          marcarLeido(nombre, ambito);
         }
       } else {
         revisarExpresion(s.objetivo.objeto, ambito);
@@ -1706,9 +1818,10 @@
           if (s.nombre) {
             const a = nuevoAmbito(ambito);
             a.declarados.add(s.nombre);
-            a.estado.set(s.nombre, { fijo: true });
+            a.estado.set(s.nombre, { fijo: true, leido: false, tipo: 'variable', linea: s.linea });
             preDeclarar(s.atrapar, a);
             revisarLista(s.atrapar, a);
+            finalizarAmbito(a);
           } else {
             bloqueHijo(s.atrapar, ambito);
           }
@@ -1725,7 +1838,8 @@
       if (!e) return;
       switch (e.tipo) {
         case 'variable':
-          if (!buscarAmbito(e.nombre, ambito)) reportar(e.linea, `No existe la variable "${e.nombre}"`);
+          if (!buscarAmbito(e.nombre, ambito)) reportar(e.linea, `No existe la variable "${e.nombre}"${sugerencia(e.nombre, ambito)}`);
+          else marcarLeido(e.nombre, ambito);
           return;
         case 'lista':
           for (const x of e.elementos) revisarExpresion(x, ambito);
@@ -1742,10 +1856,21 @@
           revisarExpresion(e.objeto, ambito);
           revisarExpresion(e.indice, ambito);
           return;
-        case 'llamada':
+        case 'llamada': {
+          if (e.fn.tipo === 'variable') {
+            const nombre = e.fn.nombre;
+            const donde = buscarAmbito(nombre, ambito);
+            if (donde && donde.esGlobal && tienePropia(ARIDADES, nombre)) {
+              const firma = ARIDADES[nombre];
+              if (e.args.length < firma[0] || e.args.length > firma[1]) {
+                reportar(e.linea, mensajeArgumentos(nombre, firma[0], firma[1], e.args.length));
+              }
+            }
+          }
           revisarExpresion(e.fn, ambito);
           for (const a of e.args) revisarExpresion(a, ambito);
           return;
+        }
         case 'funcion':
           revisarFuncion(e.params, e.cuerpo, ambito, e.linea);
           return;
@@ -1757,12 +1882,250 @@
     const global = nuevoAmbito(null, false, false);
     for (const nombre of NATIVAS.concat(CONSTANTES)) {
       global.declarados.add(nombre);
-      global.estado.set(nombre, { fijo: true });
+      global.estado.set(nombre, { fijo: true, leido: true });
+    }
+    for (const conocido of opciones.conocidos || []) {
+      const nombre = typeof conocido === 'string' ? conocido : conocido.nombre;
+      const fijo = typeof conocido === 'string' ? false : !!conocido.fijo;
+      if (!nombre) continue;
+      global.declarados.add(nombre);
+      global.estado.set(nombre, { fijo: fijo, leido: true, tipo: 'variable', linea: 0 });
     }
     preDeclarar(ast.cuerpo, global);
     revisarLista(ast.cuerpo, global);
+    finalizarAmbito(global);
     problemas.sort((a, b) => a.linea - b.linea);
-    return problemas;
+    avisos.sort((a, b) => a.linea - b.linea);
+    return { errores: problemas, avisos: avisos };
+  }
+
+  function verificar(codigo, opcionesVerificacion) {
+    return revisar(codigo, opcionesVerificacion).errores;
+  }
+
+  /* ============ 8. FORMATEADOR ============ */
+  /* Formatea código Chispa con un estilo único: dos espacios por nivel,
+     llaves en su propia línea, un espacio alrededor de operadores y
+     comentarios conservados. Es idempotente. */
+  const PALABRAS_ESPACIO_PAREN = new Set(['si', 'mientras', 'devuelve', 'para', 'en', 'repite', 'veces', 'como', 'sino', 'y', 'o', 'no']);
+  const PALABRAS_CONTINUACION = new Set(['haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en', 'funcion', 'devuelve', 'usar', 'exporta', 'y', 'o', 'no', 'intentar', 'atrapa']);
+  const OPERADORES_BINARIOS = new Set(['=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**']);
+  const OPERADORES_FORMATO = ['**', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '..', '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '{', '}', '[', ']', ','];
+
+  function tokenizarParaFormato(codigo) {
+    const tokens = [];
+    const n = codigo.length;
+    let i = 0;
+    while (i < n) {
+      const c = codigo[i];
+      if (c === '\n') { tokens.push({ tipo: 'nl', valor: '\n' }); i++; continue; }
+      if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
+      if (c === '#') {
+        let j = i;
+        while (j < n && codigo[j] !== '\n') j++;
+        tokens.push({ tipo: 'comentario', valor: codigo.slice(i, j) });
+        i = j;
+        continue;
+      }
+      if (c === '"') {
+        let j = i + 1;
+        while (j < n) {
+          if (codigo[j] === '\\') { j += 2; continue; }
+          if (codigo[j] === '"') { j++; break; }
+          j++;
+        }
+        tokens.push({ tipo: 'cadena', valor: codigo.slice(i, j) });
+        i = j;
+        continue;
+      }
+      if (c >= '0' && c <= '9') {
+        const m = RE_NUMERO.exec(codigo.slice(i));
+        tokens.push({ tipo: 'numero', valor: m[0] });
+        i += m[0].length;
+        continue;
+      }
+      if (RE_LETRA.test(c)) {
+        let j = i + 1;
+        while (j < n && RE_ALNUM.test(codigo[j])) j++;
+        tokens.push({ tipo: 'palabra', valor: codigo.slice(i, j) });
+        i = j;
+        continue;
+      }
+      let op = null;
+      for (const candidato of OPERADORES_FORMATO) {
+        if (codigo.startsWith(candidato, i)) { op = candidato; break; }
+      }
+      if (op) {
+        tokens.push({ tipo: 'op', valor: op });
+        i += op.length;
+        continue;
+      }
+      throw new ErrorChispa(`No reconozco el símbolo "${c}"`, 1);
+    }
+    return tokens;
+  }
+
+  function formatear(codigo) {
+    analizar(codigo); // valida la sintaxis antes de formatear
+    const tokens = tokenizarParaFormato(codigo);
+    const lineas = [];
+    let actual = '';
+    let inicioLinea = true;
+    let indent = 0;
+    let prev = null;
+    let profundidad = 0; // paréntesis y corchetes abiertos
+    let nlPendientes = 0;
+    let esperandoNl = false;
+    const avance = '  ';
+
+    function contenido() { return !inicioLinea; }
+    function asegurarInicio() {
+      if (inicioLinea) {
+        actual = avance.repeat(indent);
+        inicioLinea = false;
+      }
+    }
+    function cerrarLinea() {
+      if (!inicioLinea) {
+        lineas.push(actual.replace(/\s+$/, ''));
+        actual = '';
+        inicioLinea = true;
+      }
+    }
+    function escribir(texto) {
+      asegurarInicio();
+      actual += texto;
+    }
+    function esMenosUnario(valor) {
+      if (valor !== '-') return false;
+      if (!prev) return true;
+      if (prev.tipo === 'op') return prev.valor !== ')' && prev.valor !== ']';
+      if (prev.tipo === 'palabra') return PALABRAS.has(prev.valor) && !LITERALES.includes(prev.valor);
+      return false;
+    }
+    function espacioAntes(tok, unario) {
+      if (!contenido()) return '';
+      const v = tok.valor;
+      const p = prev;
+      if (!p) return '';
+      if (v === ')' || v === ']' || v === ',') return '';
+      if (v === '(') {
+        if (p.tipo === 'op') return OPERADORES_BINARIOS.has(p.valor) ? ' ' : '';
+        return (p.tipo === 'palabra' && PALABRAS_ESPACIO_PAREN.has(p.valor)) ? ' ' : '';
+      }
+      if (v === '[') {
+        if (p.tipo === 'op') return (OPERADORES_BINARIOS.has(p.valor) || p.valor === ',') ? ' ' : '';
+        if (p.tipo === 'palabra') return PALABRAS.has(p.valor) ? ' ' : '';
+        return ' ';
+      }
+      if (v === '..' || p.valor === '..') return '';
+      if (p.valor === '(' || p.valor === '[') return '';
+      if (p.valor === ',') return ' ';
+      if (tok.tipo === 'op' && v === '-') {
+        if (unario) return (p.valor === '=' || p.tipo === 'palabra' || p.tipo === 'numero' || p.tipo === 'cadena' || p.valor === ')' || p.valor === ']' || OPERADORES_BINARIOS.has(p.valor)) ? ' ' : '';
+        return ' ';
+      }
+      if (tok.tipo === 'op' && v !== '{' && v !== '}' && OPERADORES_BINARIOS.has(v)) return ' ';
+      if (p.valor === '-') return p.unario ? '' : ' ';
+      if (p.tipo === 'op' && OPERADORES_BINARIOS.has(p.valor)) return ' ';
+      return ' ';
+    }
+    function siguienteSignificativo(pos) {
+      for (let j = pos + 1; j < tokens.length; j++) {
+        const t = tokens[j];
+        if (t.tipo === 'nl') continue;
+        return t;
+      }
+      return null;
+    }
+    function siguienteNoNl(pos) {
+      for (let j = pos + 1; j < tokens.length; j++) {
+        const t = tokens[j];
+        if (t.tipo === 'nl' || t.tipo === 'comentario') continue;
+        return t;
+      }
+      return null;
+    }
+    function empiezaSentencia(tok) {
+      if (!tok) return false;
+      return tok.tipo === 'palabra' || tok.tipo === 'numero' || tok.tipo === 'cadena' || tok.valor === '(' || tok.valor === '[' || tok.valor === '-';
+    }
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.tipo === 'nl') {
+        if (profundidad > 0) continue;
+        const sig = siguienteNoNl(i);
+        if (contenido() && prev && (PALABRAS_CONTINUACION.has(prev.valor) || (prev.tipo === 'op' && OPERADORES_BINARIOS.has(prev.valor)) || prev.valor === '..' || prev.valor === ',')) continue;
+        if (sig && sig.tipo === 'op' && (OPERADORES_BINARIOS.has(sig.valor) || sig.valor === '..' || sig.valor === ')' || sig.valor === ']' || sig.valor === ',')) continue;
+        if (contenido()) {
+          cerrarLinea();
+          prev = null;
+          nlPendientes = 1;
+          esperandoNl = false;
+        } else if (esperandoNl) {
+          esperandoNl = false;
+          nlPendientes = 1;
+        } else {
+          nlPendientes++;
+        }
+        continue;
+      }
+      if (tok.tipo === 'comentario') {
+        if (contenido()) {
+          actual += '  ' + tok.valor;
+          cerrarLinea();
+        } else {
+          if (nlPendientes >= 2 && lineas.length && lineas[lineas.length - 1] !== '') lineas.push('');
+          escribir(tok.valor);
+          cerrarLinea();
+        }
+        prev = null;
+        nlPendientes = 0;
+        esperandoNl = true;
+        continue;
+      }
+      if (tok.tipo === 'op' && tok.valor === '{') {
+        escribir((contenido() ? ' ' : '') + '{');
+        cerrarLinea();
+        indent++;
+        profundidad = 0;
+        prev = { tipo: 'op', valor: '{' };
+        nlPendientes = 0;
+        esperandoNl = true;
+        continue;
+      }
+      if (tok.tipo === 'op' && tok.valor === '}') {
+        nlPendientes = 0;
+        esperandoNl = false;
+        cerrarLinea();
+        if (indent > 0) indent--;
+        escribir('}');
+        prev = { tipo: 'op', valor: '}' };
+        profundidad = 0;
+        const sig = siguienteNoNl(i);
+        if (sig && sig.tipo === 'palabra' && (sig.valor === 'sino' || sig.valor === 'atrapa')) {
+          /* "} sino { … }" y "} atrapa e { … }" van en la misma línea. */
+        } else {
+          cerrarLinea();
+          esperandoNl = true;
+        }
+        continue;
+      }
+      if (nlPendientes >= 2 && lineas.length && lineas[lineas.length - 1] !== '') lineas.push('');
+      nlPendientes = 0;
+      esperandoNl = false;
+      if (prev === null && contenido()) cerrarLinea();
+      const unario = tok.tipo === 'op' && tok.valor === '-' ? esMenosUnario('-') : false;
+      escribir(espacioAntes(tok, unario) + tok.valor);
+      if (tok.valor === '(' || tok.valor === '[') profundidad++;
+      else if (tok.valor === ')' || tok.valor === ']') profundidad = Math.max(0, profundidad - 1);
+      const info = { tipo: tok.tipo, valor: tok.valor, unario: unario };
+      prev = info;
+    }
+    cerrarLinea();
+    while (lineas.length && lineas[lineas.length - 1] === '') lineas.pop();
+    return lineas.length ? lineas.join('\n') + '\n' : '';
   }
 
   function formatearError(e) {
@@ -1778,11 +2141,14 @@
     analizar: analizar,
     Interprete: Interprete,
     verificar: verificar,
+    revisar: revisar,
+    formatear: formatear,
     aTexto: aTexto,
     formatearError: formatearError,
     PALABRAS_CLAVE: PALABRAS_CLAVE,
     LITERALES: LITERALES,
     NATIVAS: NATIVAS,
     CONSTANTES: CONSTANTES,
+    ARIDADES: ARIDADES,
   };
 });

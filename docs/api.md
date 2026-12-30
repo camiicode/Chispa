@@ -39,18 +39,21 @@ Nota: `Interprete.ejecutar` **no** llama al verificador. Si quieres el comportam
 
 | Miembro | Tipo | Para qué sirve |
 |---|---|---|
-| `VERSION` | texto | Versión del núcleo (`"1.2.0"`). |
+| `VERSION` | texto | Versión del núcleo (`"1.3.0"`). |
 | `ErrorChispa` | clase | Error del lenguaje: `new ErrorChispa(mensaje, linea)`. Tiene `name = "ErrorChispa"`, `mensaje` (`message`) y `linea`. |
 | `Funcion` | clase | Función de usuario: `{ nombre, params, cuerpo, entorno }`. Los objetos nativos tienen `{ nativo: true, nombre, fn }`. |
 | `lexear(codigo)` | función | Devuelve la lista de tokens. Lanza `ErrorChispa` si hay un error léxico. |
 | `analizar(codigo)` | función | Devuelve el árbol de sintaxis (`{ tipo: "programa", cuerpo: [...] }`). Lanza `ErrorChispa` si hay un error de sintaxis. |
-| `verificar(codigo, [opciones])` | función | Devuelve una lista de problemas `{ linea, mensaje }` sin ejecutar. Nunca lanza `ErrorChispa` por errores del programa. Acepta `{ modulos, resolverModulo, rutaArchivo }` para seguir `usar`. |
+| `verificar(codigo, [opciones])` | función | Devuelve la lista de errores `{ linea, mensaje }` sin ejecutar (es `revisar(...).errores`). Nunca lanza `ErrorChispa` por errores del programa. Acepta `{ modulos, resolverModulo, rutaArchivo, conocidos }`. |
+| `revisar(codigo, [opciones])` | función | Devuelve `{ errores, avisos }`; los avisos son variables, parámetros o funciones sin usar y no bloquean la ejecución. `conocidos` es una lista de `{ nombre, fijo }` o nombres que ya existen (lo usa el REPL). |
+| `formatear(codigo)` | función | Devuelve el código con el estilo único del formateador. Lanza `ErrorChispa` si hay un error de sintaxis. Es idempotente y conserva los comentarios. |
 | `Interprete` | clase | Intérprete: `new Interprete(io, opciones)`. |
 | `aTexto(valor)` | función | Convierte un valor de Chispa a texto con las reglas del lenguaje. |
 | `formatearError(error)` | función | Devuelve `línea N: mensaje` para un `ErrorChispa`, o `error interno: …` para otros errores. |
 | `PALABRAS_CLAVE` | lista | Las 21 palabras clave del lenguaje. |
 | `LITERALES` | lista | `["verdad", "mentira", "nada"]`. |
 | `NATIVAS` | lista | Nombres de las 57 funciones nativas. |
+| `ARIDADES` | objeto | Firma de cada nativa: `ARIDADES.nombre` es `[mínimo, máximo]` de argumentos (por ejemplo `ARIDADES.aro` es `[4, 5]`). |
 | `CONSTANTES` | lista | `["pi", "tau", "ancho", "alto"]`. |
 
 ## El objeto `io`
@@ -112,7 +115,7 @@ interp.ejecutar(codigo);
 
 | Método | Qué hace |
 |---|---|
-| `ejecutar(codigo)` | Analiza, reinicia los contadores y ejecuta el programa en el ámbito global. No verifica antes. |
+| `ejecutar(codigo)` | Analiza, reinicia los contadores y ejecuta el programa en el ámbito global. No verifica antes. Devuelve el valor de la última expresión suelta del nivel superior (o `nada`), lo que permite usarlo como REPL. |
 | `ejecutarSentencia(sentencia, entorno)` | Ejecuta un nodo del árbol en un ámbito. |
 | `ejecutarBloque(lista, entorno)` | Ejecuta una lista de sentencias (elevando antes las funciones declaradas). |
 | `llamar(funcion, argumentos, linea)` | Llama a una función de Chispa o nativa desde JavaScript. `linea` es la línea que se usará en los errores. |

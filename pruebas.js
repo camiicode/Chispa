@@ -776,5 +776,107 @@ probar('módulos: usar, exporta y ámbito propio', () => {
   igual(io2.salida, ['5']);
 });
 
+probar('revisar: aridades de las nativas en el verificador', () => {
+  const errores = (codigo) => Chispa.revisar(codigo).errores.map((p) => p.linea + ':' + p.mensaje);
+  igual(errores('texto("hola", 5, 20, "#fff")'), ['1:"texto" espera 5 argumentos y recibió 4']);
+  igual(errores('texto("hola", 5, 20, 16, "#fff", 1)'), ['1:"texto" espera 5 argumentos y recibió 6']);
+  igual(errores('circulo(10, 10, 5)'), ['1:"circulo" espera 4 argumentos y recibió 3']);
+  igual(errores('raiz()'), ['1:"raiz" espera 1 argumento y recibió 0']);
+  igual(errores('tiempo(2026, 1)'), ['1:"tiempo" espera entre 3 y 6 argumentos y recibió 2']);
+  igual(errores('muestra()'), []);
+  igual(errores('aro(1, 2, 3, "x")'), []);
+  igual(errores('aro(1, 2, 3, "x", 4)'), []);
+  igual(errores('texto("a", 1, 2, 3)'), ['1:"texto" espera 5 argumentos y recibió 4']);
+  /* Una función local con el mismo nombre oculta a la nativa y no se revisa. */
+  igual(errores('si verdad {\n  haz aro = funcion(a, b) { devuelve a + b }\n  muestra(aro(1, 2, 3))\n}'), []);
+  /* Llamar a través de un alias tampoco se puede comprobar estáticamente. */
+  igual(errores('haz t = texto\nmuestra(t("a"))'), []);
+  /* Las firmas públicas coinciden con las nativas. */
+  igual(Object.keys(Chispa.ARIDADES).sort(), Chispa.NATIVAS.slice().sort());
+});
+
+probar('revisar: avisos separados de variables sin usar', () => {
+  const r = Chispa.revisar('haz x = 1\nmuestra("hola")');
+  igual(r.errores, []);
+  igual(r.avisos, [{ linea: 1, mensaje: 'La variable "x" no se usa' }]);
+  igual(Chispa.verificar('haz x = 1\nmuestra("hola")'), []);
+  igual(Chispa.revisar('haz x = 1\nmuestra(x)').avisos, []);
+  igual(Chispa.revisar('haz x = 1\nx += 1\nmuestra(x)').avisos, []);
+  igual(Chispa.revisar('haz _tmp = 1\nmuestra(1)').avisos, []);
+  igual(Chispa.revisar('funcion f(a, b) {\n  devuelve a\n}\nmuestra(f(1, 2))').avisos, [{ linea: 1, mensaje: 'El parámetro "b" no se usa' }]);
+  igual(Chispa.revisar('funcion f() { devuelve 1 }\nmuestra(1)').avisos, [{ linea: 1, mensaje: 'La función "f" no se usa' }]);
+  igual(Chispa.revisar('repite 2 veces como i { muestra("x") }').avisos, [{ linea: 0, mensaje: 'La variable "i" no se usa' }]);
+  /* Las variables conocidas que pasa el REPL no generan avisos. */
+  igual(Chispa.revisar('muestra(x)', { conocidos: [{ nombre: 'x', fijo: false }] }).errores, []);
+  igual(Chispa.revisar('muestra(x)', { conocidos: [{ nombre: 'x', fijo: false }] }).avisos, []);
+  const fijo = Chispa.revisar('x = 2', { conocidos: [{ nombre: 'x', fijo: true }] });
+  igual(fijo.errores.map((p) => p.mensaje), ['"x" es fijo y no se puede cambiar']);
+});
+
+probar('verificador: sugiere nombres parecidos', () => {
+  igual(Chispa.verificar('haz precio = 1\nmuestra(precioo)').map((p) => p.linea + ':' + p.mensaje), ['2:No existe la variable "precioo". ¿Quisiste decir "precio"?']);
+  igual(Chispa.verificar('muestra(raizz(4))').map((p) => p.mensaje), ['No existe la variable "raizz". ¿Quisiste decir "raiz"?']);
+  igual(Chispa.verificar('muestra(zz)').map((p) => p.mensaje), ['No existe la variable "zz"']);
+  igual(Chispa.verificar('precioo = 1').map((p) => p.mensaje), ['No existe la variable "precioo". Créala primero con "haz precioo = …"']);
+});
+
+probar('ejecutar devuelve el valor de una expresión suelta', () => {
+  const io = ioPrueba();
+  const interp = new Chispa.Interprete(io, { limitePasos: 300000 });
+  igual(interp.ejecutar('2 + 2'), 4);
+  igual(interp.ejecutar('haz x = 10\nx * 2'), 20);
+  igual(interp.ejecutar('muestra("hola")'), null);
+  igual(interp.ejecutar('haz z = 1'), null);
+  igual(io.salida, ['hola']);
+});
+
+probar('formatear deja un estilo único e idempotente', () => {
+  const feo = 'haz x=1\nsi x>0{\nmuestra( "hola" )   #saludo\n}sino{\nmuestra(2)\n}\n';
+  igual(Chispa.formatear(feo), 'haz x = 1\nsi x > 0 {\n  muestra("hola")  #saludo\n} sino {\n  muestra(2)\n}\n');
+  igual(Chispa.formatear('funcion f(n){devuelve n*2}\nmuestra(f(21))\n'), 'funcion f(n) {\n  devuelve n * 2\n}\nmuestra(f(21))\n');
+  igual(Chispa.formatear('para i en 0..10..2{muestra( -i )}'), 'para i en 0..10..2 {\n  muestra(-i)\n}\n');
+  igual(Chispa.formatear('haz a=[1,2, 3]\nhaz b=a[0]\nmuestra( a , b )'), 'haz a = [1, 2, 3]\nhaz b = a[0]\nmuestra(a, b)\n');
+  igual(Chispa.formatear('si verdad {\n  muestra(1)\n\n\n  muestra(2)\n}'), 'si verdad {\n  muestra(1)\n\n  muestra(2)\n}\n');
+  igual(Chispa.formatear(''), '');
+  for (const ej of globalThis.EJEMPLOS) {
+    const una = Chispa.formatear(ej.codigo);
+    igual(Chispa.formatear(una), una, 'idempotencia en ' + ej.nombre);
+    if (!Chispa.verificar(una).length) {
+      const ioB = ioPrueba();
+      const interpB = new Chispa.Interprete(ioB, { limitePasos: 4000000 });
+      interpB.ejecutar(una);
+      if (!ej.consola && !ioB.animacion && ioB.dibujos.length === 0) throw new Error('el ejemplo formateado no dibujó nada: ' + ej.nombre);
+    }
+  }
+  for (const malo of ['haz x = ', 'haz x = "sin cerrar']) {
+    let fallo = null;
+    try { Chispa.formatear(malo); } catch (e) { fallo = e; }
+    if (!fallo || !(fallo instanceof Chispa.ErrorChispa)) throw new Error('formatear debía lanzar ErrorChispa con ' + malo);
+  }
+});
+
+probar('fuzzing del lexer, analizador, verificador y formateador', () => {
+  const piezas = ['haz', 'x', 'y', '=', '+', '-', '*', '/', '%', '**', '(', ')', '{', '}', '[', ']', ',', '..', 'si', 'sino', 'para', 'en', 'mientras', 'repite', 'veces', 'como', 'funcion', 'devuelve', 'rompe', 'sigue', 'intentar', 'atrapa', 'usar', 'exporta', 'y', 'o', 'no', 'verdad', 'mentira', 'nada', 'muestra', 'texto', 'aleatorio', '0', '1', '2.5', '1e3', '"hola"', '"a{b}"', '"sin cerrar', '#c\n', '\n', ' ', 'ñ', '¿', '!', ';', '.'];
+  const azar = (() => { let s = 0x12345678; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; })();
+  const revienta = (fn) => {
+    try { fn(); } catch (e) { if (!(e instanceof Chispa.ErrorChispa)) throw e; }
+  };
+  for (let caso = 0; caso < 400; caso++) {
+    const largo = 1 + Math.floor(azar() * 24);
+    let codigo = '';
+    const modo = caso % 4;
+    for (let k = 0; k < largo; k++) {
+      if (modo === 0) codigo += String.fromCharCode(32 + Math.floor(azar() * 95));
+      else if (modo === 1) codigo += ' "\\{}#()[]{}\n\tñ'[Math.floor(azar() * 17)];
+      else codigo += piezas[Math.floor(azar() * piezas.length)] + (azar() < 0.6 ? ' ' : '');
+    }
+    revienta(() => Chispa.lexear(codigo));
+    revienta(() => Chispa.analizar(codigo));
+    revienta(() => Chispa.verificar(codigo));
+    revienta(() => Chispa.revisar(codigo));
+    revienta(() => Chispa.formatear(codigo));
+  }
+});
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;

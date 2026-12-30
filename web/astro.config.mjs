@@ -31,6 +31,7 @@ export default defineConfig({
             { label: 'Índice de la documentación', link: '/docs/' },
             { label: 'Presentación del proyecto', link: '/docs/readme/' },
             { label: 'Manual del lenguaje', link: '/docs/manual/' },
+            { label: 'Recetario y errores frecuentes', link: '/docs/recetario/' },
             { label: 'Línea de comandos', link: '/docs/cli/' },
           ],
         },

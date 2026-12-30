@@ -1,4 +1,4 @@
-# Biblioteca estándar de Chispa (versión 1.2.0)
+# Biblioteca estándar de Chispa (versión 1.3.0)
 
 Referencia de todas las funciones nativas y constantes del lenguaje. Para aprender el lenguaje, empieza por el [manual](manual.md).
 

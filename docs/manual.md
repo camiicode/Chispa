@@ -732,17 +732,22 @@ animar(funcion(t) {
 
 ## 11. El verificador estático
 
-Antes de ejecutar, Chispa revisa el programa con `Chispa.verificar(codigo)`. El IDE y `chispa ejecutar` lo hacen automáticamente; `chispa verificar archivo.chispa` lo hace sin ejecutar.
+Antes de ejecutar, Chispa revisa el programa con `Chispa.revisar(codigo)`, que devuelve errores y avisos por separado (`Chispa.verificar` devuelve solo los errores). El IDE y `chispa ejecutar` lo hacen automáticamente; `chispa verificar archivo.chispa` lo hace sin ejecutar.
 
-Informa de:
+**Errores** (impiden ejecutar):
 
 - Errores de sintaxis (con línea).
-- Variables que se leen o se asignan sin existir en ningún ámbito visible.
+- Variables que se leen o se asignan sin existir en ningún ámbito visible. Si el nombre se parece a otro visible o a una nativa, propone el más cercano: `No existe la variable "precioo". ¿Quisiste decir "precio"?`.
 - Cambios a valores fijos (`fijo`, funciones declaradas, `pi`, `tau`, `ancho`, `alto` y las funciones nativas) y redefiniciones de un fijo en el mismo bloque.
 - `devuelve` fuera de una función y `rompe`/`sigue` fuera de un bucle.
 - Parámetros repetidos en una función.
+- Número incorrecto de argumentos en una llamada directa a una función nativa (por ejemplo `texto("hola", 10, 20, "#fff")` o `circulo(1, 2, 3)`). Las llamadas indirectas a través de una variable no se pueden comprobar estáticamente.
 
-No informa de (y se descubren al ejecutar): tipos equivocados, número de argumentos, índices fuera de rango, claves inexistentes, división entre cero ni bucles infinitos.
+**Avisos** (se muestran pero no impiden ejecutar):
+
+- Variables, parámetros y funciones que se declaran y nunca se usan. Los nombres que empiezan por `_` no se avisan. En el IDE se ven con `⚠` en la consola; en `chispa verificar` se imprimen y el código de salida sigue siendo 0.
+
+No informa de (y se descubren al ejecutar): tipos equivocados, número de argumentos en llamadas indirectas, índices fuera de rango, claves inexistentes, división entre cero ni bucles infinitos.
 
 ```chispa-error
 haz precio = 10
@@ -750,7 +755,7 @@ muestra(precio)
 muestra(precioo)
 ```
 
-En ese ejemplo, el verificador señala la línea 3: `No existe la variable "precioo"`, y no llega a ejecutar la línea 2.
+En ese ejemplo, el verificador señala la línea 3: `No existe la variable "precioo". ¿Quisiste decir "precio"?`, y no llega a ejecutar las líneas anteriores.
 
 ## 12. Límites
 

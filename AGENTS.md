@@ -22,7 +22,7 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 | `lang.js` | Núcleo completo: léxico, sintaxis, intérprete, biblioteca y verificador. Única fuente de verdad de palabras clave y nativas. |
 | `ide.js`, `index.html`, `chispa.css` | IDE del navegador. `index.html` funciona abriéndolo desde el disco. |
 | `ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
-| `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `repl`, `version`, `ayuda`. |
+| `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `formatea`, `nuevos`, `repl`, `version`, `ayuda`. |
 | `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio. |
 | `web/` | Sitio Astro + Starlight de GitHub Pages: portada promocional, IDE en `/ide/` y documentación en `/docs/`. `web/scripts/sincronizar.cjs` copia la documentación y el IDE; no se editan a mano. |
 | `docs/` | Manual, biblioteca, especificación, CLI, API, arquitectura y sitio web. |
@@ -36,9 +36,12 @@ node pruebas.js                                 # solo núcleo
 node pruebas-cli.js                             # solo CLI
 node pruebas-docs.js                            # solo ejemplos de la documentación
 node pruebas-sitio.js                           # solo sincronización del sitio
+npm run auditar                                 # npm audit de web/ (debe dar 0)
 npm run build                                   # construir dist/ (Cloudflare Pages)
 npm run sitio:dev                               # servidor local del sitio
-node bin/chispa.js verificar archivo.chispa     # revisión estática
+node bin/chispa.js verificar archivo.chispa     # revisión estática (errores y avisos)
+node bin/chispa.js formatea archivo.chispa      # formato uniforme (o --en-sitio)
+node bin/chispa.js nuevos juego mi-juego        # plantilla de proyecto
 node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 ```
 
@@ -59,9 +62,10 @@ Antes de escribir Chispa, lee [docs/manual.md](docs/manual.md) y [docs/bibliotec
 Flujo recomendado:
 
 1. Escribe el programa en un archivo `.chispa` (o pégalo en el IDE).
-2. Revísalo: `node bin/chispa.js verificar programa.chispa`. Corrige todos los problemas.
+2. Revísalo: `node bin/chispa.js verificar programa.chispa`. Corrige todos los errores (`✖`); los avisos (`⚠`, como variables sin usar) no bloquean, pero suelen señalar algo que sobra.
 3. Ejecútalo: `node bin/chispa.js ejecutar programa.chispa`.
 4. Si es de dibujo o animación, pruébalo en el IDE (`index.html`); en la terminal el dibujo no se ve.
+5. Si quieres un formato uniforme, aplica `node bin/chispa.js formatea --en-sitio programa.chispa`.
 
 Ejemplo idiomático completo:
 
@@ -140,6 +144,6 @@ largas: Chispa, enciende
 - [ ] `npm test` pasa (unidad + CLI + documentación).
 - [ ] Documentación actualizada en los archivos que correspondan.
 - [ ] `CHANGELOG.md` con entrada si el cambio se nota desde fuera.
-- [ ] Sin dependencias nuevas sin justificar.
+- [ ] Sin dependencias nuevas sin justificar; si tocas `web/package.json`, `npm run auditar` sin vulnerabilidades.
 - [ ] Commits atómicos con Conventional Commits.
 - [ ] Pull request abierto contra `dev` (o `master` solo para releases) con la plantilla completa.
