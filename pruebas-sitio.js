@@ -59,15 +59,22 @@ probar('sincroniza las doce páginas y el índice con frontmatter', () => {
   incluye(fs.readFileSync(path.join(DOCS, 'index.md'), 'utf8'), 'rejilla-docs');
 });
 
-probar('copia el IDE y cambia el marcador por el enlace a la documentación', () => {
+probar('copia el IDE y cambia los marcadores por los enlaces del sitio', () => {
   for (const f of ['index.html', 'ide.js', 'lang.js', 'chispa.css', 'ejemplos.js']) {
     if (!fs.existsSync(path.join(IDE, f))) throw new Error('falta ' + f);
   }
   const html = fs.readFileSync(path.join(IDE, 'index.html'), 'utf8');
   incluye(html, 'href="../docs/"');
+  incluye(html, 'href="/"');
+  incluye(html, 'Volver a la web');
   incluye(html, 'id="lienzo"');
   noIncluye(html, 'sitio:documentacion');
-  if (html !== leer('index.html').replace(/<!-- sitio:documentacion -->/, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>').replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>')) {
+  noIncluye(html, 'sitio:inicio');
+  const esperado = leer('index.html')
+    .replace(/<!-- sitio:inicio -->/, '<a class="boton boton-fantasma" href="/">← Volver a la web</a>')
+    .replace(/<!-- sitio:documentacion -->/, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>')
+    .replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>');
+  if (html !== esperado) {
     throw new Error('el IDE copiado no coincide con el original más el enlace');
   }
   if (fs.readFileSync(path.join(IDE, 'lang.js'), 'utf8') !== leer('lang.js')) throw new Error('lang.js no coincide');
