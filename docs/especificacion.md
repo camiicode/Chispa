@@ -1,6 +1,6 @@
-# Especificación del lenguaje Chispa — versión 1.2.0
+# Especificación del lenguaje Chispa — versión 1.3.0
 
-Documento normativo. Define la sintaxis, las reglas estáticas y la semántica de Chispa 1.2.0. La implementación de referencia es `lang.js`; cualquier otra implementación (el IDE, la CLI, integraciones) debe coincidir con lo que aquí se describe.
+Documento normativo. Define la sintaxis, las reglas estáticas y la semántica de Chispa 1.3.0. La implementación de referencia es `lang.js`; cualquier otra implementación (el IDE, la CLI, integraciones) debe coincidir con lo que aquí se describe.
 
 Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **puede** (permitido u opcional).
 
@@ -12,7 +12,7 @@ Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **pu
   - `MENOR`: añade funciones o sintaxis compatible con los programas existentes.
   - `MAYOR`: cambia o retira comportamiento; los programas antiguos pueden dejar de funcionar.
 - Los hitos de desarrollo siguen `MILESTONE-X.Y.Z` e `HOTFIX-X.Y.Z` (ver `ROADMAP.md`).
-- Versión actual: **1.2.0**.
+- Versión actual: **1.3.0**.
 
 ## 2. Modelo de ejecución
 
@@ -359,25 +359,28 @@ Evalúa la expresión y descarta el resultado. Con la forma `si` al final, solo 
 
 ## 9. Verificador estático
 
-`verificar(codigo)` analiza el programa sin ejecutarlo y devuelve una lista de `{ linea, mensaje }` ordenada por línea. Si hay un error de sintaxis, devuelve una lista con un único problema.
+`revisar(codigo, [opciones])` analiza el programa sin ejecutarlo y devuelve `{ errores, avisos }`, cada uno una lista de `{ linea, mensaje }` ordenada por línea. Si hay un error de sintaxis, devuelve un único elemento en `errores` y `avisos` vacío. `verificar(codigo, [opciones])` es equivalente a `revisar(...).errores`.
 
-Comprueba, con seguridad:
+Comprueba, con seguridad (errores):
 
-1. **Variables inexistentes** en lecturas y en destinos de asignación (incluido el detalle `Créala primero con "haz x = …"`). Con un resolvedor o un mapa de módulos en las opciones, los nombres exportados por `usar` cuentan como declarados y `exporta` exige que el nombre exista.
+1. **Variables inexistentes** en lecturas y en destinos de asignación (incluido el detalle `Créala primero con "haz x = …"`). Si hay un nombre visible o una nativa a distancia de edición 1 (nombres de hasta 4 caracteres) o 2 (más largos), se añade `. ¿Quisiste decir "nombre"?`. Con un resolvedor o un mapa de módulos en las opciones, los nombres exportados por `usar` cuentan como declarados y `exporta` exige que el nombre exista.
 2. **Cambios a fijos**: asignar a un nombre fijo visible y redefinir en el mismo ámbito un nombre fijo (incluidas `pi`, `tau`, `ancho`, `alto`, nativas y funciones declaradas).
 3. **`devuelve`** fuera de una función (las funciones anidadas entran en su propia función).
 4. **`rompe` y `sigue`** fuera de un bucle; una función dentro de un bucle no hereda el bucle.
 5. **Parámetros repetidos** en una función.
+6. **Aridad de las nativas**: una llamada directa a una nativa (no oculta por una declaración local) con un número de argumentos fuera de `Chispa.ARIDADES` es error: `"nombre" espera N argumento(s) y recibió M`.
 
-No comprueba (y solo se detecta al ejecutar): tipos de operandos, número de argumentos, índices fuera de rango, claves inexistentes, división entre cero, bucles infinitos ni el resultado de `verdad()`/condiciones.
+Produce **avisos** (no bloquean la ejecución): variables, parámetros y funciones declaradas que nunca se leen o llaman en su ámbito. Los nombres que empiezan por `_` no se avisan. Las asignaciones compuestas (`x += 1`) cuentan como lectura. Los avisos se informan en la línea de la declaración (o `0` en la variable de un bucle).
 
-El verificador es **conservador**: puede aceptar programas que fallan al ejecutarse, pero no debe rechazar programas válidos. Las lecturas se resuelven con los nombres declarados en cualquier punto visible del bloque (por eso las referencias hacia adelante entre funciones son válidas).
+No comprueba (y solo se detecta al ejecutar): tipos de operandos, número de argumentos en llamadas indirectas (a través de una variable o expresión), índices fuera de rango, claves inexistentes, división entre cero, bucles infinitos ni el resultado de condiciones.
 
-El IDE y `chispa ejecutar` **deben** ejecutar el verificador antes de interpretar y no ejecutar el programa si hay problemas (`--sin-verificar` lo omite a propósito).
+El verificador es **conservador**: puede aceptar programas que fallan al ejecutarse, pero no debe rechazar programas válidos. Las lecturas se resuelven con los nombres declarados en cualquier punto visible del bloque (por eso las referencias hacia adelante entre funciones son válidas). La opción `conocidos` declara nombres previos como ya leídos (estado del REPL) y se respeta su condición de fijo.
+
+El IDE y `chispa ejecutar` **deben** ejecutar la revisión antes de interpretar y no ejecutar el programa si hay errores (`--sin-verificar` lo omite a propósito); los avisos se muestran pero no impiden ejecutar. `chispa verificar` muestra avisos con `⚠` y sale con código 0 si no hay errores.
 
 ## 10. Biblioteca estándar
 
-- Toda implementación **debe** ofrecer las funciones de `Chispa.NATIVAS` (57) y las constantes de `Chispa.CONSTANTES` (`pi`, `tau`, `ancho`, `alto`).
+- Toda implementación **debe** ofrecer las funciones de `Chispa.NATIVAS` (57), las firmas de `Chispa.ARIDADES` y las constantes de `Chispa.CONSTANTES` (`pi`, `tau`, `ancho`, `alto`).
 - La firma, los argumentos, el resultado y los errores de cada función están en [biblioteca.md](biblioteca.md).
 - Las funciones nativas son fijas en el ámbito global.
 - Convención de errores de argumentos: `"nombre" espera N argumento(s) y recibió M` o `"nombre": el argumento I debe ser un <tipo> (recibió <tipo>)`.
@@ -446,6 +449,14 @@ Consecuencias para quien programa:
 | Sin entrada, archivos ni red | Seguro por defecto | La entrada viene del anfitrión |
 
 Estas decisiones y las alternativas descartadas están en [arquitectura.md](arquitectura.md). Un cambio de diseño debe respetar §11 y actualizar esta tabla, la especificación y el manual.
+
+## Apéndice C. Cambios de 1.2.0 a 1.3.0
+
+- **Sin cambios en el lenguaje**: no hay palabras clave, sintaxis, tipos ni nativas nuevas.
+- **Verificador**: nueva `Chispa.revisar(codigo, [opciones])` con `{ errores, avisos }`; `Chispa.ARIDADES` define la aridad de las nativas y el verificador la comprueba en llamadas directas; sugerencias de nombres parecidos; opción `conocidos`; avisos de variables/parámetros/funciones sin usar.
+- **Herramientas**: `Chispa.formatear(codigo)`, `chispa formatea [--en-sitio]` y `chispa nuevos <tipo> [carpeta]`.
+- **Intérprete**: `ejecutar` devuelve el valor de la última expresión suelta de nivel superior (o `nada`). El REPL muestra ese valor y revisa cada entrada contra el estado actual.
+- **IDE**: marca la línea del error y muestra avisos sin bloquear.
 
 ## Apéndice B. Cambios de 1.1.0 a 1.2.0
 

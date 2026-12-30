@@ -11,13 +11,14 @@ Lo marcado como **planificado** no está implementado todavía. No lo presentes 
 | `MILESTONE-1.0.0` | 1.0.0 | Publicado | Núcleo del lenguaje (léxico, sintaxis, intérprete, biblioteca), IDE en el navegador, galería de ejemplos y pruebas unitarias. |
 | `MILESTONE-1.1.0` | 1.1.0 | Publicado | Diccionarios, `para … en`, `intentar`/`atrapa`, `error()`, biblioteca ampliada, verificador estático, CLI con REPL, elevación de funciones, documentación completa, pruebas de documentación, CI, plantillas y sitio web en GitHub Pages (`https://lab.camiicode.dev`). |
 | `MILESTONE-1.2.0` | 1.2.0 | Publicado | Módulos con `usar` y `exporta`, fecha y hora (`ahora`, `fecha`, `tiempo`), azar reproducible con `semilla`, `para clave, valor en d` y rangos con paso (`a..b..paso`). |
+| `MILESTONE-1.3.0` | 1.3.0 | Publicado | Formateador (`chispa formatea`), plantillas (`chispa nuevos`), verificador con aridades de nativas, avisos separados y sugerencias de nombres, REPL con valores y verificación incremental, marca de línea de error en el IDE, fuzzing, recetario y auditoría de dependencias sin vulnerabilidades. |
 
-## MILESTONE-1.3.0 — Herramientas de desarrollo (planificado)
+## MILESTONE-1.4.0 — Interacción y comunidad (planificado)
 
-- Formateador: `chispa formatea <archivo>` (y `--en-sitio`) con un estilo único.
-- `chispa nuevos` con plantillas de proyecto mínimo.
+- Entrada de teclado y ratón en el IDE (`teclado()`, `puntero()`) con valores neutros en la CLI.
+- Más ejemplos categorizados en `ejemplos/` y en la galería del IDE (juegos, dibujo, consola, algoritmos).
 - Publicación del paquete en npm (dejar de ser `private`) cuando la API del núcleo esté estable.
-- Más ejemplos y recetas en `ejemplos/` y en el manual.
+- Documentación en inglés manteniendo el español como fuente de verdad.
 
 ## MILESTONE-2.0.0 — Lenguaje (exploratorio)
 

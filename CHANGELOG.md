@@ -2,6 +2,27 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico. Los hitos siguen la numeración de `camiicode/camiicoderules`.
 
+## [1.3.0] — 2026-12-30 — `MILESTONE-1.3.0`
+
+### Añadido
+
+- **Formateador** (`chispa formatea <archivo>` y `Chispa.formatear(codigo)`): estilo único, comentarios conservados, idempotente. Con `--en-sitio` guarda el resultado en el mismo archivo; sin la opción, lo imprime por la salida estándar.
+- **Plantillas** (`chispa nuevos <consola|dibujo|juego> [carpeta]`): crea `principal.chispa` con un proyecto mínimo que pasa la revisión y se ejecuta.
+- **Revisión con avisos**: nueva `Chispa.revisar(codigo, [opciones])` que devuelve `{ errores, avisos }`. Los avisos (variables, parámetros y funciones que no se usan; se ignoran los nombres que empiezan por `_`) no bloquean la ejecución. `Chispa.verificar` sigue devolviendo solo los errores.
+- **Aritudes de las nativas en el verificador**: `Chispa.ARIDADES` es la tabla de firmas; el verificador avisa antes de ejecutar de llamadas como `texto("hola", x, y, "#fff")` o `circulo(1, 2, 3)`. Respeta el ocultamiento local de una nativa.
+- **Sugerencias de nombres**: si una variable no existe, el verificador propone el nombre más parecido (por ejemplo `precioo` → `precio`).
+- **REPL**: muestra el valor de las expresiones sueltas (`2 + 2` → `4`) y verifica cada entrada contra el estado actual del intérprete, incluidos los fijos.
+- **IDE**: resalta la línea donde está el error y muestra los avisos en la consola sin impedir la ejecución.
+- **Recetario y errores frecuentes**: nueva página [docs/recetario.md](docs/recetario.md) con bloques `chispa` y `chispa-error` ejecutables.
+- **Seguridad**: `web/package.json` actualiza Astro a 7.5.5 y fija `css-select` 7, `css-what` 8.1 y `domutils` 4.1.2 con `overrides`; `npm audit` queda en 0 vulnerabilidades. CI añade un trabajo de auditoría y construcción del sitio; `npm run auditar` ejecuta la auditoría.
+- **Pruebas**: fuzzing determinista del lexer, analizador, verificador y formateador (solo deben lanzar `ErrorChispa`), y pruebas nuevas de formateo, CLI, avisos, sugerencias y REPL.
+
+### Cambiado
+
+- `VERSION` y `package.json` pasan a `1.3.0`. `Interprete.ejecutar` devuelve el valor de la última expresión suelta del nivel superior (o `nada`).
+- `verificar` de la CLI imprime los avisos con `⚠` y termina con código 0 si no hay errores.
+- La guía de comandos, la API, la especificación y la arquitectura documentan las herramientas y la revisión con avisos.
+
 ## [1.2.0] — 2026-12-30 — `MILESTONE-1.2.0`
 
 ### Añadido

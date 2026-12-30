@@ -14,6 +14,7 @@ const RUTAS = [
   'docs/index.html',
   'docs/readme/index.html',
   'docs/manual/index.html',
+  'docs/recetario/index.html',
   'docs/biblioteca/index.html',
   'docs/especificacion/index.html',
   'docs/cli/index.html',

@@ -45,7 +45,7 @@ console.log('\nChispa ' + Chispa.VERSION + ' — pruebas del sitio\n');
 
 const resultado = sincronizar();
 
-probar('sincroniza las doce páginas y el índice con frontmatter', () => {
+probar('sincroniza las catorce páginas y el índice con frontmatter', () => {
   if (resultado.paginas !== PAGINAS.length + 1) throw new Error('esperaba ' + (PAGINAS.length + 1) + ' páginas');
   for (const p of PAGINAS) {
     const ruta = path.join(DOCS, p.slug + '.md');
@@ -131,6 +131,16 @@ probar('el desplazamiento del editor llega a la capa resaltada y al margen de n�
   incluye(codigo, 'resaltado.scrollTop = editor.scrollTop;');
   incluye(codigo, 'resaltado.scrollLeft = editor.scrollLeft;');
   incluye(codigo, 'lineas.scrollTop = editor.scrollTop;');
+});
+
+probar('el IDE marca la línea con error y muestra avisos', () => {
+  const html = leer('index.html');
+  incluye(html, 'id="marcaError"');
+  const codigo = leer('ide.js');
+  incluye(codigo, 'function marcarError(linea)');
+  incluye(codigo, 'Chispa.revisar(codigo)');
+  incluye(codigo, "'aviso'");
+  incluye(leer('chispa.css'), '.marca-error');
 });
 
 probar('no versiona lo generado por la sincronización', () => {

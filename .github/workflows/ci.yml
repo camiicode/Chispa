@@ -26,3 +26,23 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Ejecutar las pruebas
         run: npm test
+
+  seguridad:
+    name: Seguridad del sitio
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalar las dependencias del sitio
+        run: npm ci
+      - name: Auditar las dependencias
+        run: npm audit --audit-level=moderate
+      - name: Construir el sitio
+        run: npm run build
