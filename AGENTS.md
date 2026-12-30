@@ -20,8 +20,8 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 | Archivo | Qué es |
 |---|---|
 | `lang.js` | Núcleo completo: léxico, sintaxis, intérprete, biblioteca y verificador. Única fuente de verdad de palabras clave y nativas. |
-| `ide.js`, `index.html`, `chispa.css` | IDE del navegador. `index.html` funciona abriéndolo desde el disco. |
-| `ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
+| `app/ide.js`, `app/index.html`, `app/chispa.css` | IDE del navegador. `app/index.html` funciona abriéndolo desde el disco y carga `../lang.js`. |
+| `app/ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
 | `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `formatea`, `nuevos`, `repl`, `version`, `ayuda`. |
 | `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio. |
 | `web/` | Sitio Astro + Starlight de GitHub Pages: portada promocional, IDE en `/ide/` y documentación en `/docs/`. `web/scripts/sincronizar.cjs` copia la documentación y el IDE; no se editan a mano. |
@@ -51,7 +51,7 @@ node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 2. Crea tu rama desde `dev`: `git checkout -b milestone/MILESTONE-X.Y.Z dev` (o `hotfix/HOTFIX-X.Y.Z`).
 3. Añade o modifica primero las pruebas y comprueba que fallan por la razón correcta.
 4. Implementa el cambio mínimo. Mantén el estilo: JavaScript CommonJS con `'use strict'`, dos espacios, comillas simples, identificadores y mensajes en español.
-5. Actualiza la documentación en el mismo PR: `docs/manual.md` y `docs/biblioteca.md` si cambia el lenguaje, `docs/especificacion.md` si cambia la definición formal, la guía de bolsillo de `index.html`, `AGENTS.md` si hay trampas nuevas y `CHANGELOG.md`.
+5. Actualiza la documentación en el mismo PR: `docs/manual.md` y `docs/biblioteca.md` si cambia el lenguaje, `docs/especificacion.md` si cambia la definición formal, la guía de bolsillo de `app/index.html`, `AGENTS.md` si hay trampas nuevas y `CHANGELOG.md`.
 6. Ejecuta `npm test` completo. Los ejemplos de la documentación también son pruebas: si un bloque ` ```chispa ` no se ejecuta, `pruebas-docs.js` falla. Si tocas la documentación o el sitio, `pruebas-sitio.js` comprueba la sincronización y los enlaces. Un documento nuevo en `docs/` se publica solo si lo añades a `PAGINAS` en `web/scripts/sincronizar.cjs` y a la barra lateral de `web/astro.config.mjs`.
 7. Abre un pull request con la plantilla y pide revisión humana.
 
@@ -64,7 +64,7 @@ Flujo recomendado:
 1. Escribe el programa en un archivo `.chispa` (o pégalo en el IDE).
 2. Revísalo: `node bin/chispa.js verificar programa.chispa`. Corrige todos los errores (`✖`); los avisos (`⚠`, como variables sin usar) no bloquean, pero suelen señalar algo que sobra.
 3. Ejecútalo: `node bin/chispa.js ejecutar programa.chispa`.
-4. Si es de dibujo o animación, pruébalo en el IDE (`index.html`); en la terminal el dibujo no se ve.
+4. Si es de dibujo o animación, pruébalo en el IDE (`app/index.html`); en la terminal el dibujo no se ve.
 5. Si quieres un formato uniforme, aplica `node bin/chispa.js formatea --en-sitio programa.chispa`.
 
 Ejemplo idiomático completo:

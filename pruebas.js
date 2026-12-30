@@ -2,7 +2,7 @@
 'use strict';
 
 const Chispa = require('./lang.js');
-require('./ejemplos.js');
+require('./app/ejemplos.js');
 
 let fallos = 0;
 let total = 0;

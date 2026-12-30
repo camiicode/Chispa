@@ -89,7 +89,7 @@ La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node
 
 1. Añade el nombre a `NATIVAS` en `lang.js` (es la fuente de verdad para el verificador, el IDE y las pruebas de consistencia).
 2. Impleméntala en `instalarNucleo` con `yo.nativo('nombre', (a, _i, l) => { … })`. Valida con `revisarArgs`, `num`, `cad`, `entero`, `pinta`, `comoLista`, `comoDiccionario`, `comoFuncion`, etc., y lanza `ErrorChispa` con mensajes que digan qué argumento falló.
-3. Si el usuario debe verla en la guía de bolsillo, añádela a `index.html`. El resaltado del IDE se actualiza solo.
+3. Si el usuario debe verla en la guía de bolsillo, añádela a `app/index.html`. El resaltado del IDE se actualiza solo.
 4. Añade pruebas en `pruebas.js` (caso normal, bordes y errores) y ejecuta `npm test`.
 5. Documenta la función en `docs/biblioteca.md` con una firma, qué devuelve, detalles y un bloque `chispa` ejecutable. Si afecta al aprendizaje, añádela también a `docs/manual.md`.
 6. Actualiza `docs/especificacion.md` si cambia la definición formal y `CHANGELOG.md`.
@@ -100,7 +100,7 @@ La integración continua (`.github/workflows/ci.yml`) ejecuta `npm test` en Node
 2. Analizador: añade la regla en `Analizador.declaracion()` (o en el nivel de precedencia que toque) y documenta el nodo nuevo en `docs/arquitectura.md`.
 3. Intérprete: maneja el nodo en `ejecutarSentencia` / `evaluar`. Recuerda los ámbitos nuevos y las señales (`SenalDevolver`, `SenalRomper`, `SenalSeguir`).
 4. Verificador: maneja el nodo en `revisarSentencia` / `revisarExpresion` para que no dé falsos positivos y detecte sus errores estáticos.
-5. Guía de bolsillo (`index.html`), `docs/manual.md`, `docs/especificacion.md` (léxico, gramática, semántica), `AGENTS.md` si crea trampas nuevas, y `CHANGELOG.md`.
+5. Guía de bolsillo (`app/index.html`), `docs/manual.md`, `docs/especificacion.md` (léxico, gramática, semántica), `AGENTS.md` si crea trampas nuevas, y `CHANGELOG.md`.
 6. Pruebas en `pruebas.js`: sintaxis, semántica, ámbitos, errores y verificador.
 
 ## Documentación
