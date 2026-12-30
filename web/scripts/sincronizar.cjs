@@ -17,6 +17,7 @@ const REPO = 'https://github.com/camiicode/Chispa';
 
 const IDE = ['index.html', 'ide.js', 'lang.js', 'chispa.css', 'ejemplos.js'];
 const MARCADOR_DOCS = '<!-- sitio:documentacion -->';
+const MARCADOR_INICIO = '<!-- sitio:inicio -->';
 
 const PAGINAS = [
   { archivo: 'README.md', slug: 'readme', titulo: 'Presentación del proyecto', resumen: 'Qué es Chispa, cómo empezar y qué sabe hacer.' },
@@ -97,6 +98,7 @@ function sincronizarIde() {
   const ruta = path.join(PUBLICO, 'index.html');
   let html = fs.readFileSync(ruta, 'utf8');
   html = html
+    .replace(MARCADOR_INICIO, '<a class="boton boton-fantasma" href="/">← Volver a la web</a>')
     .replace(MARCADOR_DOCS, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>')
     .replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>');
   fs.writeFileSync(ruta, html, 'utf8');

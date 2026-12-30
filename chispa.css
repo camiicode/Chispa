@@ -137,6 +137,12 @@ body {
 
 .boton:active { transform: translateY(1px); }
 
+a.boton {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
 .boton-fantasma {
   background: rgba(16, 21, 40, 0.85);
   color: var(--texto);
