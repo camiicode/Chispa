@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [No publicado]
 
+### Añadido
+
+- **Sitio web**: el IDE en `/ide/` añade un botón «← Volver a la web» que lleva a la portada, junto al de Documentación. Así se puede volver al resto del sitio sin usar el botón atrás del navegador.
+
 ### Corregido
 
 - **IDE**: al desplazar el editor, la capa con el resaltado de sintaxis no se movía porque el desplazamiento se aplicaba al `<code>` interior y no al `<pre>` que lo contiene. Ahora el texto resaltado sigue al cursor y a los números de línea; las líneas nuevas se ven al escribirlas.
