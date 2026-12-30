@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [No publicado]
 
+### Corregido
+
+- **IDE**: al desplazar el editor, la capa con el resaltado de sintaxis no se movía porque el desplazamiento se aplicaba al `<code>` interior y no al `<pre>` que lo contiene. Ahora el texto resaltado sigue al cursor y a los números de línea; las líneas nuevas se ven al escribirlas.
+
 ### Cambiado
 
 - **Sitio web**: el sitio de GitHub Pages pasa a Astro + Starlight (`web/`). Portada promocional con ejemplos, características, inicio rápido y tarjetas de la documentación; documentación en `/docs/` con búsqueda, navegación lateral y tema claro/oscuro; IDE en `/ide/`.
