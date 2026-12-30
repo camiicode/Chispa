@@ -252,8 +252,6 @@ body {
   background: transparent;
 }
 
-.resaltado code { font-family: inherit; }
-
 #editor {
   background: transparent;
   color: transparent;

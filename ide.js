@@ -259,7 +259,8 @@
     const total = codigo.split('\n').length;
     let nums = '';
     for (let k = 1; k <= total; k++) nums += k + '\n';
-    lineas.textContent = nums;
+    /* Una línea vacía extra: así el margen de números llega tan abajo como el editor, que reserva la barra horizontal. */
+    lineas.textContent = nums + '\n';
     sincronizarScroll();
   }
 

@@ -115,6 +115,17 @@ probar('la raíz construye dist/ para Cloudflare Pages', () => {
   if (!/^dist\r?$/m.test(leer('.gitignore'))) throw new Error('dist/ no está ignorado');
 });
 
+probar('el desplazamiento del editor llega a la capa resaltada y al margen de números', () => {
+  const html = leer('index.html');
+  incluye(html, '<pre class="resaltado" id="resaltado"');
+  noIncluye(html, '<code id="resaltado">');
+  const codigo = leer('ide.js');
+  incluye(codigo, "const resaltado = $('resaltado');");
+  incluye(codigo, 'resaltado.scrollTop = editor.scrollTop;');
+  incluye(codigo, 'resaltado.scrollLeft = editor.scrollLeft;');
+  incluye(codigo, 'lineas.scrollTop = editor.scrollTop;');
+});
+
 probar('no versiona lo generado por la sincronización', () => {
   const ignorado = leer('.gitignore');
   incluye(ignorado, 'web/src/content/docs/docs/');
