@@ -1,4 +1,4 @@
-# Biblioteca estándar de Chispa (versión 1.1.0)
+# Biblioteca estándar de Chispa (versión 1.3.0)
 
 Referencia de todas las funciones nativas y constantes del lenguaje. Para aprender el lenguaje, empieza por el [manual](manual.md).
 
@@ -15,7 +15,8 @@ Convenciones:
 | Grupo | Funciones |
 |---|---|
 | Salida | `muestra`, `error` |
-| Matemáticas | `raiz`, `abs`, `sen`, `cos`, `tan`, `piso`, `techo`, `redondea`, `min`, `max`, `limita`, `aleatorio` |
+| Matemáticas | `raiz`, `abs`, `sen`, `cos`, `tan`, `piso`, `techo`, `redondea`, `min`, `max`, `limita`, `aleatorio`, `semilla` |
+| Fecha y hora | `ahora`, `fecha`, `tiempo` |
 | Textos y colecciones | `largo`, `cadena`, `mayus`, `minus`, `recorta`, `divide`, `letras`, `une`, `contiene`, `busca`, `reemplaza`, `trozo`, `invierte` |
 | Listas | `agrega`, `quita`, `inserta`, `borra`, `suma`, `rango`, `ordena`, `mapea`, `filtra`, `acumula` |
 | Diccionarios | `diccionario`, `claves`, `valores` (y `quita` con clave) |
@@ -71,7 +72,8 @@ algo va mal en la línea 2
 | `min(a, b)` | número | El menor de dos números. |
 | `max(a, b)` | número | El mayor de dos números. |
 | `limita(x, a, b)` | número | Encierra `x` entre `a` y `b`. Si `a > b`, se ordenan solos. |
-| `aleatorio(a, b)` | número | Número real al azar entre `a` y `b` (incluye `a`; `b` es casi imposible). |
+| `aleatorio(a, b)` | número | Número real al azar entre `a` y `b` (incluye `a`; `b` es casi imposible). Con `semilla(n)` la secuencia es reproducible. |
+| `semilla(n)` | `nada` | Fija la semilla del generador de `aleatorio`. La misma semilla produce la misma secuencia en cualquier ejecución y motor. Acepta cualquier número finito (se usa su parte entera). |
 
 Todos los argumentos deben ser números (no `nada`, ni texto, ni booleanos). `raiz` de un número negativo da el error `"raiz" no acepta números negativos`.
 
@@ -86,6 +88,48 @@ muestra(r >= 1 y r <= 6, tipo(r))
 4 3 2 3 3 3 8 10
 1 1 0 6.28
 verdad número
+```
+
+Azar reproducible:
+
+```chispa
+semilla(42)
+haz a = [aleatorio(0, 1), aleatorio(0, 1)]
+semilla(42)
+haz b = [aleatorio(0, 1), aleatorio(0, 1)]
+muestra(a == b, a[0] >= 0 y a[0] < 1)
+```
+
+```text
+verdad verdad
+```
+
+### Fecha y hora (UTC)
+
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `ahora()` | número | Milisegundos desde el 1 de enero de 1970 a las 00:00:00 UTC. Usa el reloj del entorno (`io.ahora` si existe; si no, el reloj del sistema). |
+| `fecha([instante])` | diccionario | Partes de un instante en UTC: `anio`, `mes` (1–12), `dia` (1–31), `hora`, `minuto`, `segundo`, `milisegundo` y `dia_semana` (0 domingo … 6 sábado). Sin argumento usa `ahora()`. |
+| `tiempo(anio, mes, dia, [hora, minuto, segundo])` | número | Milisegundos desde 1970 para esa fecha y hora en UTC. Hora, minuto y segundo son opcionales (0 por defecto). Valida que la fecha exista. |
+
+Las funciones de fecha trabajan en **hora universal (UTC)**, así que dan el mismo resultado en cualquier máquina. Los meses van de 1 a 12 y los años de 1 a 9999. Un día que no existe (por ejemplo, 30 de febrero) es un error.
+
+```chispa
+haz t = tiempo(2026, 12, 30, 14, 5, 9)
+haz f = fecha(t)
+muestra(t, f["anio"], f["mes"], f["dia"], f["hora"], f["minuto"], f["segundo"])
+muestra(tipo(ahora()), tipo(fecha()))
+muestra(fecha(0)["anio"], fecha(0)["dia_semana"])
+```
+
+```text
+1798649109000 2026 12 30 14 5 9
+número diccionario
+1970 4
+```
+
+```chispa-error
+muestra(tiempo(2026, 2, 30))
 ```
 
 ### Constantes
@@ -207,7 +251,7 @@ Un diccionario asocia claves de texto con valores. Se crea vacío con `diccionar
 | `valores(d)` | lista | Lista nueva con los valores, en el mismo orden que `claves(d)`. |
 | `quita(d, clave)` | el valor borrado | Borra la clave y devuelve su valor. Error si la clave no existe. |
 
-Operaciones que funcionan sobre diccionarios: `largo(d)` (número de claves), `contiene(d, clave)`, `tipo(d)` (`"diccionario"`), `==` / `!=` (igualdad profunda sin importar el orden), `para clave en d`, `d[clave]`, `d[clave] = valor` y `d[clave] += valor` (estas dos últimas con claves existentes para `+=`, `-=`, etc.).
+Operaciones que funcionan sobre diccionarios: `largo(d)` (número de claves), `contiene(d, clave)`, `tipo(d)` (`"diccionario"`), `==` / `!=` (igualdad profunda sin importar el orden), `para clave en d`, `para clave, valor en d`, `d[clave]`, `d[clave] = valor` y `d[clave] += valor` (estas dos últimas con claves existentes para `+=`, `-=`, etc.).
 
 Errores frecuentes:
 
@@ -222,12 +266,14 @@ d["b"] = [2, 3]
 muestra(largo(d), claves(d), valores(d), tipo(d))
 muestra(contiene(d, "a"), contiene(d, "z"), quita(d, "a"), claves(d))
 muestra(d == d, d, cadena(d))
+para clave, valor en d { muestra(clave, valor) }
 ```
 
 ```text
 2 ["a", "b"] [1, [2, 3]] diccionario
 verdad mentira 1 ["b"]
 verdad {"b": [2, 3]} {"b": [2, 3]}
+b [2, 3]
 ```
 
 ```chispa-error

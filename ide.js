@@ -6,6 +6,7 @@
   const editor = $('editor');
   const resaltado = $('resaltado');
   const lineas = $('lineas');
+  const marcaError = $('marcaError');
   const consola = $('consola');
   const lienzo = $('lienzo');
   const ctx = lienzo.getContext('2d');
@@ -37,7 +38,49 @@
   function limpiarConsola() { consola.innerHTML = ''; }
 
   function reportar(e) {
+    if (e instanceof Chispa.ErrorChispa) marcarError(e.linea);
     registrar('✖ ' + Chispa.formatearError(e), 'error');
+  }
+
+  /* ---------- marca de línea con error ---------- */
+  let lineaError = null;
+
+  function limpiarMarcaError() {
+    lineaError = null;
+    marcaError.hidden = true;
+  }
+
+  function alturaLineaEditor() {
+    const cs = getComputedStyle(editor);
+    let lh = parseFloat(cs.lineHeight);
+    if (!lh || Number.isNaN(lh)) lh = 1.65;
+    if (lh < 4) lh *= parseFloat(cs.fontSize) || 14;
+    return lh || 23.1;
+  }
+
+  function pintarMarcaError() {
+    if (lineaError === null) { marcaError.hidden = true; return; }
+    const lh = alturaLineaEditor();
+    const top = 16 + (lineaError - 1) * lh - editor.scrollTop;
+    const alto = editor.clientHeight;
+    if (top + lh <= 0 || top >= alto) { marcaError.hidden = true; return; }
+    marcaError.style.top = top + 'px';
+    marcaError.style.height = lh + 'px';
+    marcaError.hidden = false;
+  }
+
+  function marcarError(linea) {
+    if (!linea || linea < 1) { limpiarMarcaError(); return; }
+    lineaError = linea;
+    const lh = alturaLineaEditor();
+    const top = 16 + (linea - 1) * lh - editor.scrollTop;
+    if (top < 16 || top + lh > editor.clientHeight - 8) {
+      const total = editor.value.split('\n').length;
+      const objetivo = Math.min(Math.max(1, linea), Math.max(1, total));
+      editor.scrollTop = Math.max(0, 16 + (objetivo - 1) * lh - editor.clientHeight / 3);
+      sincronizarScroll();
+    }
+    pintarMarcaError();
   }
 
   /* ---------- lienzo ---------- */
@@ -189,14 +232,17 @@
   function correr(codigo, opciones) {
     opciones = opciones || {};
     detenerAnimacion();
+    limpiarMarcaError();
     if (!opciones.conservarConsola) limpiarConsola();
     ultimoCodigo = codigo;
     ajustarLienzo(true);
-    const problemas = Chispa.verificar(codigo);
-    if (problemas.length) {
-      for (const p of problemas) registrar('✖ ' + Chispa.formatearError(new Chispa.ErrorChispa(p.mensaje, p.linea)), 'error');
+    const revision = Chispa.revisar(codigo);
+    if (revision.errores.length) {
+      for (const p of revision.errores) registrar('✖ ' + Chispa.formatearError(new Chispa.ErrorChispa(p.mensaje, p.linea)), 'error');
+      marcarError(revision.errores[0].linea);
       return;
     }
+    for (const a of revision.avisos) registrar('⚠ ' + Chispa.formatearError(new Chispa.ErrorChispa(a.mensaje, a.linea)), 'aviso');
     const interp = new Chispa.Interprete(io, { limitePasos: 2500000, maxProfundidad: 1200 });
     try {
       interp.ejecutar(codigo);
@@ -254,6 +300,7 @@
   }
 
   function refrescarResaltado() {
+    limpiarMarcaError();
     const codigo = editor.value;
     resaltado.innerHTML = resaltar(codigo) + '\n\u00a0';
     const total = codigo.split('\n').length;
@@ -264,7 +311,10 @@
     sincronizarScroll();
   }
 
-  editor.addEventListener('scroll', sincronizarScroll);
+  editor.addEventListener('scroll', () => {
+    sincronizarScroll();
+    pintarMarcaError();
+  });
   editor.addEventListener('input', refrescarResaltado);
 
   /* ---------- teclado del editor ---------- */

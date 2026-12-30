@@ -328,7 +328,7 @@ kiwi, manzana, pera [1, 2, 3]
 
 ## 6. Diccionarios
 
-Un diccionario guarda valores asociados a claves de texto. Se crea con `diccionario()` y se recorre con `para clave en d`.
+Un diccionario guarda valores asociados a claves de texto. Se crea con `diccionario()` y se recorre con `para clave en d` o, si quieres clave y valor a la vez, con `para clave, valor en d`.
 
 ```chispa
 haz edades = diccionario()
@@ -362,12 +362,12 @@ haz inventario = diccionario()
 inventario["manzanas"] = 4
 inventario["peras"] = 7
 
-para fruta en inventario {
-  muestra(fruta, "→", inventario[fruta])
+para fruta, cantidad en inventario {
+  muestra(fruta, "→", cantidad)
 }
 
 haz copia = diccionario()
-para fruta en inventario { copia[fruta] = inventario[fruta] }
+para fruta, cantidad en inventario { copia[fruta] = cantidad }
 muestra(inventario == copia, quita(inventario, "peras"), largo(inventario))
 ```
 
@@ -378,6 +378,8 @@ manzanas → 4
 peras → 7
 verdad 7 1
 ```
+
+Con `para clave en d` se recorre solo la clave; con `para clave, valor en d`, las dos variables son fijas en cada vuelta. Las dos formas recorren una instantánea del diccionario: puedes modificar `d` dentro del bucle sin romper el recorrido.
 
 Leer una clave que no existe es un error:
 
@@ -461,15 +463,18 @@ impar
 |---|---|
 | `mientras condición { … }` | Repite mientras la condición sea verdad. |
 | `repite n veces como i { … }` | Repite `n` veces con `i` de `0` a `n - 1`. Sin `como`, no hay variable. |
-| `para i en a..b { … }` | Recorre los enteros desde `a` hasta `b - 1` (**el final no entra**). Solo sube de uno en uno. |
+| `para i en a..b { … }` | Recorre los enteros desde `a` hasta `b - 1` (**el final no entra**). De uno en uno. |
+| `para i en a..b..paso { … }` | Igual, avanzando `paso` (positivo o negativo; no puede ser `0`). Ejemplo: `para i en 0..10..2` da `0, 2, 4, 6, 8`. |
 | `para x en colección { … }` | Recorre una lista (cada valor), un texto (cada carácter) o un diccionario (cada clave). |
+| `para clave, valor en d { … }` | Recorre un diccionario con clave y valor a la vez. |
 
 Detalles importantes:
 
 - `para x en colección` recorre una **copia** de la colección: puedes añadir o quitar elementos dentro del bucle sin afectar al recorrido.
 - La variable del bucle es fija dentro de cada vuelta: no se puede reasignar. Cada vuelta tiene su propia variable, así que las funciones que crees dentro recuerdan su valor.
 - `rompe` sale del bucle; `sigue` salta a la siguiente vuelta. Solo funcionan dentro de un bucle (no cruzan funciones).
-- Un rango vacío o al revés (`5..5`, `5..1`) no da vueltas.
+- Un rango vacío o al revés (`5..5`, `5..1`) no da vueltas. Con paso negativo el orden se invierte: `para i en 10..0..-2` da `10, 8, 6, 4, 2`. El paso `0` es un error.
+- Con dos nombres, `para clave, valor en …` solo acepta diccionarios.
 - El `si` al final (`muestra("justo") si nota == 7`) debe ir en la **misma línea** que la expresión. Un `si` al principio de una línea es siempre una sentencia `si` normal, aunque la línea anterior acabe con una llamada o una expresión.
 
 ```chispa
@@ -518,6 +523,46 @@ función <función anónima>
 - Las llamadas exigen **exactamente** los parámetros declarados: no hay argumentos opcionales ni valores por defecto.
 - `devuelve valor` termina la función y devuelve el valor. `devuelve` sin valor devuelve `nada`. Si una función termina sin `devuelve`, devuelve `nada`.
 - Las funciones se pueden llamar a sí mismas (recursión). El límite es de 1200 llamadas anidadas.
+
+### Módulos (`usar` y `exporta`)
+
+Un programa puede repartirse en varios archivos `.chispa`. `usar "util.chispa"` carga otro archivo una sola vez, en su propio ámbito, y `exporta` decide qué nombres salen de él. Las rutas se resuelven desde el archivo que escribe `usar`.
+
+```chispa
+usar "saludos.chispa"
+
+muestra(saludar("Ana"))
+muestra(idioma)
+```
+
+Salida:
+
+```text
+Hola, Ana
+español
+```
+
+En `saludos.chispa` (en la carpeta de pruebas existe como módulo virtual) habría algo así:
+
+```chispa
+fijo idioma = "español"
+haz privado = "esto no se exporta"
+
+funcion saludar(nombre) {
+  devuelve "Hola, " + nombre
+}
+
+exporta saludar, idioma
+```
+
+- `usar` solo funciona con un texto fijo (`usar "ruta.chispa"`), no con una ruta calculada.
+- El módulo tiene su **propio ámbito**: no ve las variables de quien lo importa, y lo que no exporta no se puede usar fuera.
+- Las funciones declaradas del módulo se elevan como en cualquier bloque y pueden exportarse antes o después de su línea.
+- Los nombres importados son **fijos** en el ámbito actual. Si dos módulos exportan el mismo nombre, el segundo `usar` da error. Repetir el mismo `usar` en el mismo ámbito no hace nada.
+- Un módulo se ejecuta **una sola vez** por intérprete, aunque lo importen varios archivos. `usar` dentro de un módulo resuelve la ruta desde ese módulo.
+- Las dependencias circulares dan error (`Dependencia circular entre módulos`).
+- En la CLI, ejecutar o verificar un programa con módulos resuelve las rutas desde el archivo del programa. En el IDE del navegador no hay archivos: `usar` da error. Desde JavaScript se puede pasar un resolvedor (ver [api.md](api.md)).
+- `exporta` también se acepta en el programa principal; ahí no hace nada.
 
 ### Cierres
 
@@ -687,17 +732,22 @@ animar(funcion(t) {
 
 ## 11. El verificador estático
 
-Antes de ejecutar, Chispa revisa el programa con `Chispa.verificar(codigo)`. El IDE y `chispa ejecutar` lo hacen automáticamente; `chispa verificar archivo.chispa` lo hace sin ejecutar.
+Antes de ejecutar, Chispa revisa el programa con `Chispa.revisar(codigo)`, que devuelve errores y avisos por separado (`Chispa.verificar` devuelve solo los errores). El IDE y `chispa ejecutar` lo hacen automáticamente; `chispa verificar archivo.chispa` lo hace sin ejecutar.
 
-Informa de:
+**Errores** (impiden ejecutar):
 
 - Errores de sintaxis (con línea).
-- Variables que se leen o se asignan sin existir en ningún ámbito visible.
+- Variables que se leen o se asignan sin existir en ningún ámbito visible. Si el nombre se parece a otro visible o a una nativa, propone el más cercano: `No existe la variable "precioo". ¿Quisiste decir "precio"?`.
 - Cambios a valores fijos (`fijo`, funciones declaradas, `pi`, `tau`, `ancho`, `alto` y las funciones nativas) y redefiniciones de un fijo en el mismo bloque.
 - `devuelve` fuera de una función y `rompe`/`sigue` fuera de un bucle.
 - Parámetros repetidos en una función.
+- Número incorrecto de argumentos en una llamada directa a una función nativa (por ejemplo `texto("hola", 10, 20, "#fff")` o `circulo(1, 2, 3)`). Las llamadas indirectas a través de una variable no se pueden comprobar estáticamente.
 
-No informa de (y se descubren al ejecutar): tipos equivocados, número de argumentos, índices fuera de rango, claves inexistentes, división entre cero ni bucles infinitos.
+**Avisos** (se muestran pero no impiden ejecutar):
+
+- Variables, parámetros y funciones que se declaran y nunca se usan. Los nombres que empiezan por `_` no se avisan. En el IDE se ven con `⚠` en la consola; en `chispa verificar` se imprimen y el código de salida sigue siendo 0.
+
+No informa de (y se descubren al ejecutar): tipos equivocados, número de argumentos en llamadas indirectas, índices fuera de rango, claves inexistentes, división entre cero ni bucles infinitos.
 
 ```chispa-error
 haz precio = 10
@@ -705,7 +755,7 @@ muestra(precio)
 muestra(precioo)
 ```
 
-En ese ejemplo, el verificador señala la línea 3: `No existe la variable "precioo"`, y no llega a ejecutar la línea 2.
+En ese ejemplo, el verificador señala la línea 3: `No existe la variable "precioo". ¿Quisiste decir "precio"?`, y no llega a ejecutar las líneas anteriores.
 
 ## 12. Límites
 
@@ -817,7 +867,7 @@ para i en 0..40 {
 camino(puntos, "#ffd166", 2)
 ```
 
-En el IDE, ese programa dibuja una onda dorada en el lienzo. Como los rangos van siempre de uno en uno, se usa `i` y se multiplica por 8 para avanzar de 8 en 8 píxeles.
+En el IDE, ese programa dibuja una onda dorada en el lienzo. También se puede avanzar de 8 en 8 con un rango con paso: `para i en 0..40..8`; `x` sería `i * 8` evitando el 40.
 
 ## Siguientes pasos
 

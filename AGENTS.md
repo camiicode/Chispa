@@ -22,7 +22,7 @@ Este repositorio sigue las reglas de desarrollo de [camiicode/camiicoderules](ht
 | `lang.js` | Núcleo completo: léxico, sintaxis, intérprete, biblioteca y verificador. Única fuente de verdad de palabras clave y nativas. |
 | `ide.js`, `index.html`, `chispa.css` | IDE del navegador. `index.html` funciona abriéndolo desde el disco. |
 | `ejemplos.js`, `ejemplos/*.chispa` | Ejemplos del IDE y ejemplos para la CLI. |
-| `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `repl`, `version`, `ayuda`. |
+| `bin/chispa.js` | CLI: `ejecutar`, `verificar`, `formatea`, `nuevos`, `repl`, `version`, `ayuda`. |
 | `pruebas.js`, `pruebas-cli.js`, `pruebas-docs.js`, `pruebas-sitio.js` | Pruebas unitarias, de integración, de documentación y del sitio. |
 | `web/` | Sitio Astro + Starlight de GitHub Pages: portada promocional, IDE en `/ide/` y documentación en `/docs/`. `web/scripts/sincronizar.cjs` copia la documentación y el IDE; no se editan a mano. |
 | `docs/` | Manual, biblioteca, especificación, CLI, API, arquitectura y sitio web. |
@@ -36,9 +36,12 @@ node pruebas.js                                 # solo núcleo
 node pruebas-cli.js                             # solo CLI
 node pruebas-docs.js                            # solo ejemplos de la documentación
 node pruebas-sitio.js                           # solo sincronización del sitio
+npm run auditar                                 # npm audit de web/ (debe dar 0)
 npm run build                                   # construir dist/ (Cloudflare Pages)
 npm run sitio:dev                               # servidor local del sitio
-node bin/chispa.js verificar archivo.chispa     # revisión estática
+node bin/chispa.js verificar archivo.chispa     # revisión estática (errores y avisos)
+node bin/chispa.js formatea archivo.chispa      # formato uniforme (o --en-sitio)
+node bin/chispa.js nuevos juego mi-juego        # plantilla de proyecto
 node bin/chispa.js ejecutar archivo.chispa      # ejecutar
 ```
 
@@ -59,9 +62,10 @@ Antes de escribir Chispa, lee [docs/manual.md](docs/manual.md) y [docs/bibliotec
 Flujo recomendado:
 
 1. Escribe el programa en un archivo `.chispa` (o pégalo en el IDE).
-2. Revísalo: `node bin/chispa.js verificar programa.chispa`. Corrige todos los problemas.
+2. Revísalo: `node bin/chispa.js verificar programa.chispa`. Corrige todos los errores (`✖`); los avisos (`⚠`, como variables sin usar) no bloquean, pero suelen señalar algo que sobra.
 3. Ejecútalo: `node bin/chispa.js ejecutar programa.chispa`.
 4. Si es de dibujo o animación, pruébalo en el IDE (`index.html`); en la terminal el dibujo no se ve.
+5. Si quieres un formato uniforme, aplica `node bin/chispa.js formatea --en-sitio programa.chispa`.
 
 Ejemplo idiomático completo:
 
@@ -95,10 +99,12 @@ largas: Chispa, enciende
 - Tipos: número, texto, booleano (`verdad`, `mentira`), lista `[…]`, diccionario (`diccionario()`), función, `nada`.
 - Textos: `"hola {nombre}"` interpola; escapes `\n \t \r \" \\ \{ \}`; índices y `largo` cuentan caracteres Unicode; `l[i]` admite negativos.
 - Operadores: `+ - * / % **`, `== != < > <= >=`, `y`, `o`, `no`. Precedencia: `**` (derecha) > `-` unario > `* / %` > `+ -` > comparaciones > `== !=` > `no` > `y` > `o`.
-- Control: `si cond { } sino si cond { } sino { }`; `mientras cond { }`; `repite n veces como i { }`; `para i en a..b { }` (el final no entra); `para x en coleccion { }`; `rompe`; `sigue`; `sentencia si cond`.
+- Control: `si cond { } sino si cond { } sino { }`; `mientras cond { }`; `repite n veces como i { }`; `para i en a..b { }` (el final no entra); `para i en a..b..paso { }` (paso distinto de 0, puede ser negativo); `para x en coleccion { }`; `para clave, valor en d { }` (solo diccionarios); `rompe`; `sigue`; `sentencia si cond`.
 - Funciones: `funcion nombre(a, b) { devuelve valor }` y anónimas `funcion(x) { devuelve x * 2 }`. Las declaradas se conocen en todo su bloque. Las llamadas exigen el número exacto de argumentos.
 - Listas: `agrega`, `quita`, `inserta`, `borra`, `suma`, `rango`, `ordena`, `trozo`, `invierte`, `contiene`, `busca`, `mapea`, `filtra`, `acumula`.
-- Diccionarios: `d = diccionario()`; `d["clave"] = valor`; `d["clave"]`; `contiene(d, "clave")`; `claves(d)`; `valores(d)`; `quita(d, "clave")`; `para k en d { }`. Claves solo de texto.
+- Diccionarios: `d = diccionario()`; `d["clave"] = valor`; `d["clave"]`; `contiene(d, "clave")`; `claves(d)`; `valores(d)`; `quita(d, "clave")`; `para k en d { }`; `para k, v en d { }`. Claves solo de texto.
+- Módulos: `usar "ruta.chispa"` (ruta literal, relativa al archivo que importa) y `exporta nombre1, nombre2` en el módulo. El módulo tiene su propio ámbito; lo no exportado no se ve fuera. Lo importado es fijo. En el IDE no hay archivos: `usar` falla salvo que el anfitrión pase un resolvedor.
+- Fecha y azar: `ahora()` (ms desde 1970, UTC), `fecha([instante])` (diccionario UTC con `anio`, `mes`, `dia`, `hora`, `minuto`, `segundo`, `milisegundo`, `dia_semana`), `tiempo(anio, mes, dia, [hora, minuto, segundo])`. `semilla(n)` fija la semilla de `aleatorio(a, b)`.
 - Textos: `divide`, `letras`, `une`, `mayus`, `minus`, `recorta`, `reemplaza`, `trozo`, `invierte`, `contiene`, `busca`, `cadena`.
 - Errores: `error("mensaje")`; `intentar { … } atrapa e { e["mensaje"], e["linea"] }`; `atrapa` sin nombre también vale.
 - Dibujo: `fondo`, `rect`, `circulo`, `aro`, `brillo`, `linea`, `camino`, `poligono`, `texto(cadena, x, y, tamano, color)` (5 argumentos), `color(r, g, b, alfa)`.
@@ -108,7 +114,7 @@ largas: Chispa, enciende
 ### Trampas frecuentes
 
 1. **`y`, `o`, `no` son palabras clave** (también `para`, `si`, `en`, `como`, `no`…). No las uses como nombres de variable: para coordenadas usa `px`, `py`; para comparadores, `a`, `b`.
-2. **`a..b` no incluye `b`** y solo avanza de uno en uno. `1..10` da del 1 al 9. No hay paso configurable: multiplica dentro del bucle.
+2. **`a..b` no incluye `b`**. `1..10` da del 1 al 9. Con `a..b..paso` se avanza `paso` (positivo o negativo; `0` es error): `0..10..2` da `0, 2, 4, 6, 8`. El primer valor se ajusta con `ceil(desde)` si el paso es positivo y con `floor(desde)` si es negativo.
 3. **`repite n veces como i`** da `i = 0 … n-1`. Sin `como` no hay variable.
 4. La variable de un bucle y los fijos **no se pueden reasignar** (`"i" es fijo y no se puede cambiar`).
 5. **Cada bloque `{ }` es un ámbito nuevo**: un `haz` dentro de un `si` no existe fuera. Declara antes o devuelve el valor.
@@ -116,7 +122,7 @@ largas: Chispa, enciende
 7. Las llamadas necesitan **todos** los argumentos: no hay valores por defecto. `texto("hola", x, y, "#fff")` falla: faltan 5 argumentos. `ordena(l, comparador)` y `une(l, separador)` usan el opcional solo si lo pasas.
 8. **`+`** concatena si uno de los lados es texto (`"n=" + 5`); entre listas une; `número + booleano` falla. `-`, `*`, `/`, `%`, `**` solo aceptan números.
 9. **Dividir entre cero es un error** (`1 / 0`, `x % 0`), no `infinito`.
-10. **Diccionarios**: claves solo de texto; leer una clave inexistente es error; `d[k] += 1` solo si `k` ya existe; `quita(d, k)` exige la clave. Comprueba con `contiene(d, k)` antes de leer si puede faltar.
+10. **Diccionarios**: claves solo de texto; leer una clave inexistente es error; `d[k] += 1` solo si `k` ya existe; `quita(d, k)` exige la clave. Comprueba con `contiene(d, k)` antes de leer si puede faltar. `para k, v en d` da clave y valor; con dos nombres solo vale un diccionario.
 11. **`intentar` no atrapa `devuelve`, `rompe` ni `sigue`**; `atrapa e` recibe un diccionario (`e["mensaje"]`, `e["linea"]`), no un texto.
 12. **En la terminal no hay lienzo**: las funciones de dibujo no hacen nada y `animar` ejecuta un solo cuadro con `t = 0`.
 13. **Límites**: 2 000 000 de pasos (2 500 000 por cuadro en el IDE) y 1200 llamadas anidadas. Un `mientras verdad` sin salida es un error.
@@ -128,6 +134,9 @@ largas: Chispa, enciende
 19. `devuelve` en el nivel superior es error; `devuelve` sin valor devuelve `nada`.
 20. Los errores se informan con la línea de la operación que falla (dentro de una función, la línea de la función, no la de la llamada).
 21. El `si` al final (`muestra("x") si cond`) debe ir en la **misma línea** que la expresión. Un `si` al principio de una línea es siempre una sentencia `si` normal, aunque la línea anterior acabe en una llamada o expresión.
+22. **Módulos**: `usar` solo acepta un texto literal, no una variable ni interpolación. Separa las exportaciones con `exporta` en el módulo; no hay `exporta funcion …` ni `usar … como …`. Repetir `usar` en el mismo ámbito es inocuo, pero dos módulos que exportan el mismo nombre chocan (los imports son fijos). En el IDE del navegador no hay archivos: prueba los módulos con `chispa ejecutar`.
+23. **Fecha y hora son UTC** (no la hora local). `fecha()` devuelve un diccionario, no un texto; formatea con interpolación: `"{f[\"anio\"]}-{f[\"mes\"]}"`. `tiempo` rechaza fechas imposibles como el 30 de febrero.
+24. **`aleatorio` sin `semilla`** no es reproducible; con `semilla(n)` la secuencia es igual siempre, pero `semilla` cambia el generador global del intérprete y afecta a todo `aleatorio` posterior.
 
 ## 5. Definición de «terminado»
 
@@ -135,6 +144,6 @@ largas: Chispa, enciende
 - [ ] `npm test` pasa (unidad + CLI + documentación).
 - [ ] Documentación actualizada en los archivos que correspondan.
 - [ ] `CHANGELOG.md` con entrada si el cambio se nota desde fuera.
-- [ ] Sin dependencias nuevas sin justificar.
+- [ ] Sin dependencias nuevas sin justificar; si tocas `web/package.json`, `npm run auditar` sin vulnerabilidades.
 - [ ] Commits atómicos con Conventional Commits.
 - [ ] Pull request abierto contra `dev` (o `master` solo para releases) con la plantilla completa.

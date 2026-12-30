@@ -32,7 +32,7 @@ El sitio vive en `web/`. Astro y Starlight son dependencias de desarrollo: el n�
 1. `web/scripts/sincronizar.cjs` lee los documentos Markdown del repositorio (`docs/*.md`, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `CHANGELOG.md` y `README.md`). A cada uno le quita el `H1`, le añade `title` y `description` en el frontmatter y lo copia a `web/src/content/docs/docs/`, con la ruta `/docs/<slug>/`.
 2. El mismo script reescribe los enlaces relativos (`.md` → `/docs/<slug>/`, `index.html` → `/ide/`) y copia el IDE a `web/public/ide/`, con el botón **Documentación** en el marcador `<!-- sitio:documentacion -->` y **← Volver a la web** en `<!-- sitio:inicio -->`.
 3. Starlight genera las páginas con la navegación de `web/astro.config.mjs`. Un documento nuevo se publica cuando aparece en `PAGINAS` y en la barra lateral.
-4. `web/scripts/verificar.cjs` comprueba el resultado en `web/dist/`: portada, IDE, las trece páginas de documentación y los enlaces internos.
+4. `web/scripts/verificar.cjs` comprueba el resultado en `web/dist/`: portada, IDE, las catorce páginas de documentación y los enlaces internos.
 
 ```bash
 npm --prefix web install        # solo la primera vez

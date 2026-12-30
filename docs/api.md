@@ -39,18 +39,21 @@ Nota: `Interprete.ejecutar` **no** llama al verificador. Si quieres el comportam
 
 | Miembro | Tipo | Para qué sirve |
 |---|---|---|
-| `VERSION` | texto | Versión del núcleo (`"1.1.0"`). |
+| `VERSION` | texto | Versión del núcleo (`"1.3.0"`). |
 | `ErrorChispa` | clase | Error del lenguaje: `new ErrorChispa(mensaje, linea)`. Tiene `name = "ErrorChispa"`, `mensaje` (`message`) y `linea`. |
 | `Funcion` | clase | Función de usuario: `{ nombre, params, cuerpo, entorno }`. Los objetos nativos tienen `{ nativo: true, nombre, fn }`. |
 | `lexear(codigo)` | función | Devuelve la lista de tokens. Lanza `ErrorChispa` si hay un error léxico. |
 | `analizar(codigo)` | función | Devuelve el árbol de sintaxis (`{ tipo: "programa", cuerpo: [...] }`). Lanza `ErrorChispa` si hay un error de sintaxis. |
-| `verificar(codigo)` | función | Devuelve una lista de problemas `{ linea, mensaje }` sin ejecutar. Nunca lanza `ErrorChispa` por errores del programa. |
+| `verificar(codigo, [opciones])` | función | Devuelve la lista de errores `{ linea, mensaje }` sin ejecutar (es `revisar(...).errores`). Nunca lanza `ErrorChispa` por errores del programa. Acepta `{ modulos, resolverModulo, rutaArchivo, conocidos }`. |
+| `revisar(codigo, [opciones])` | función | Devuelve `{ errores, avisos }`; los avisos son variables, parámetros o funciones sin usar y no bloquean la ejecución. `conocidos` es una lista de `{ nombre, fijo }` o nombres que ya existen (lo usa el REPL). |
+| `formatear(codigo)` | función | Devuelve el código con el estilo único del formateador. Lanza `ErrorChispa` si hay un error de sintaxis. Es idempotente y conserva los comentarios. |
 | `Interprete` | clase | Intérprete: `new Interprete(io, opciones)`. |
 | `aTexto(valor)` | función | Convierte un valor de Chispa a texto con las reglas del lenguaje. |
 | `formatearError(error)` | función | Devuelve `línea N: mensaje` para un `ErrorChispa`, o `error interno: …` para otros errores. |
-| `PALABRAS_CLAVE` | lista | Las 19 palabras clave del lenguaje. |
+| `PALABRAS_CLAVE` | lista | Las 21 palabras clave del lenguaje. |
 | `LITERALES` | lista | `["verdad", "mentira", "nada"]`. |
-| `NATIVAS` | lista | Nombres de las 53 funciones nativas. |
+| `NATIVAS` | lista | Nombres de las 57 funciones nativas. |
+| `ARIDADES` | objeto | Firma de cada nativa: `ARIDADES.nombre` es `[mínimo, máximo]` de argumentos (por ejemplo `ARIDADES.aro` es `[4, 5]`). |
 | `CONSTANTES` | lista | `["pi", "tau", "ancho", "alto"]`. |
 
 ## El objeto `io`
@@ -73,6 +76,7 @@ El intérprete no sabe dibujar ni imprimir: todo eso lo hace el objeto `io` que 
 | `detener()` | — | `detener()` |
 | `ancho()` | — | Al empezar `ejecutar` (por defecto 960). |
 | `alto()` | — | Al empezar `ejecutar` (por defecto 600). |
+| `ahora()` | — | Opcional; lo usa `ahora()` y `fecha()` sin argumento. Si no existe, se usa `Date.now()`. Útil para pruebas deterministas. |
 
 - Los métodos de dibujo los llaman las funciones nativas **después** de validar sus argumentos.
 - Si no vas a dibujar, define métodos vacíos como en el ejemplo: así un programa con dibujo no falla.
@@ -92,6 +96,9 @@ interp.ejecutar(codigo);
 |---|---|---|
 | `limitePasos` | `2000000` | Máximo de pasos antes de lanzar `El programa dio demasiados pasos…`. |
 | `maxProfundidad` | `1200` | Máximo de llamadas anidadas antes de lanzar `Demasiada recursión…`. |
+| `modulos` | — | Objeto o `Map` de ruta → código fuente para resolver `usar` en memoria (por ejemplo, `{ 'util.chispa': '...' }`). |
+| `resolverModulo` | — | Función `(ruta, desdeRuta) => { ruta, codigo }` para resolver `usar` desde un sistema de archivos u otro origen. Tiene prioridad sobre `modulos`. |
+| `rutaArchivo` | `null` | Ruta del programa principal, que se pasa como `desdeRuta` al resolvedor. |
 
 ### Propiedades
 
@@ -108,7 +115,7 @@ interp.ejecutar(codigo);
 
 | Método | Qué hace |
 |---|---|
-| `ejecutar(codigo)` | Analiza, reinicia los contadores y ejecuta el programa en el ámbito global. No verifica antes. |
+| `ejecutar(codigo)` | Analiza, reinicia los contadores y ejecuta el programa en el ámbito global. No verifica antes. Devuelve el valor de la última expresión suelta del nivel superior (o `nada`), lo que permite usarlo como REPL. |
 | `ejecutarSentencia(sentencia, entorno)` | Ejecuta un nodo del árbol en un ámbito. |
 | `ejecutarBloque(lista, entorno)` | Ejecuta una lista de sentencias (elevando antes las funciones declaradas). |
 | `llamar(funcion, argumentos, linea)` | Llama a una función de Chispa o nativa desde JavaScript. `linea` es la línea que se usará en los errores. |
@@ -169,13 +176,13 @@ En el navegador, `Chispa` es `window.Chispa`. El IDE (`ide.js`) es un ejemplo co
 ## Formato de los tokens y del árbol
 
 - **Tokens** (`lexear`): `{ tipo, valor, linea }` con `tipo` en `"num"`, `"cad"`, `"kw"`, `"id"`, `"op"`, `"eof"`. Un texto con interpolación tiene `valor: null` y `partes: [{ texto } | { expr, linea }]`.
-- **Árbol** (`analizar`): `{ tipo: "programa", cuerpo: [sentencias] }`. Los nodos de sentencia tienen `tipo`: `decl`, `asigna`, `expresion`, `si`, `mientras`, `repite`, `para`, `paraCada`, `funcion`, `devuelve`, `rompe`, `sigue`, `intentar`. Los nodos de expresión: `numero`, `cadena`, `booleano`, `nada`, `variable`, `lista`, `unario`, `binario`, `logico`, `indice`, `llamada`, `funcion`.
+- **Árbol** (`analizar`): `{ tipo: "programa", cuerpo: [sentencias] }`. Los nodos de sentencia tienen `tipo`: `decl`, `asigna`, `expresion`, `si`, `mientras`, `repite`, `para`, `paraCada`, `funcion`, `devuelve`, `rompe`, `sigue`, `intentar`, `usar`, `exporta`. Los nodos de expresión: `numero`, `cadena`, `booleano`, `nada`, `variable`, `lista`, `unario`, `binario`, `logico`, `indice`, `llamada`, `funcion`. El rango `para` lleva `paso` (`null` si no se indica) y `paraCada` lleva `nombre2` (`null` si no hay dos nombres).
 
 La forma exacta de cada nodo está documentada en [arquitectura.md](arquitectura.md).
 
 ## Notas de seguridad
 
-- El lenguaje **no** tiene acceso a archivos, red, temporizadores, `eval` ni al objeto global de JavaScript. Solo puede usar lo que ofrece su biblioteca y el `io` que le des.
+- El lenguaje **no** tiene acceso a archivos, red, temporizadores, `eval` ni al objeto global de JavaScript. Solo puede usar lo que ofrece su biblioteca, el `io` que le des y los módulos que tu resolvedor decida entregar a `usar`.
 - Los límites de pasos y de recursión protegen al anfitrión de bucles infinitos y recursión desbocada.
 - Las funciones nativas validan tipos y cantidades de argumentos y lanzan `ErrorChispa`, no errores internos de JavaScript.
 - `texto` y los textos en general pueden crecer en memoria sin límite: si ejecutas código que no es de confianza, limita también el tamaño de las salidas en tu `io`.

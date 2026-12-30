@@ -22,7 +22,8 @@ const MARCADOR_INICIO = '<!-- sitio:inicio -->';
 const PAGINAS = [
   { archivo: 'README.md', slug: 'readme', titulo: 'Presentación del proyecto', resumen: 'Qué es Chispa, cómo empezar y qué sabe hacer.' },
   { archivo: 'docs/manual.md', slug: 'manual', titulo: 'Manual del lenguaje', resumen: 'Aprende Chispa desde cero, con ejemplos que se ejecutan en las pruebas.' },
-  { archivo: 'docs/biblioteca.md', slug: 'biblioteca', titulo: 'Biblioteca estándar', resumen: 'Las 53 funciones nativas: firma, resultado, errores y ejemplos.' },
+  { archivo: 'docs/recetario.md', slug: 'recetario', titulo: 'Recetario y errores frecuentes', resumen: 'Recetas cortas y errores comunes, con ejemplos que se ejecutan.' },
+  { archivo: 'docs/biblioteca.md', slug: 'biblioteca', titulo: 'Biblioteca estándar', resumen: 'Las 57 funciones nativas: firma, resultado, errores y ejemplos.' },
   { archivo: 'docs/especificacion.md', slug: 'especificacion', titulo: 'Especificación del lenguaje', resumen: 'Léxico, gramática EBNF, tipos, semántica, memoria y límites.' },
   { archivo: 'docs/cli.md', slug: 'cli', titulo: 'Línea de comandos', resumen: 'Órdenes chispa, REPL, opciones y códigos de salida.' },
   { archivo: 'docs/api.md', slug: 'api', titulo: 'API de JavaScript', resumen: 'Incrusta Chispa en Node o en una página web.' },
