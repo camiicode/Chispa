@@ -67,6 +67,21 @@ function deberiaFallar(codigo, fragmento, lineaEsperada) {
   if (lineaEsperada !== undefined && fallo.linea !== lineaEsperada) throw new Error('línea ' + fallo.linea + ', esperaba ' + lineaEsperada);
 }
 
+function deberiaFallarCon(codigo, opciones, fragmento, lineaEsperada) {
+  let fallo = null;
+  try {
+    const io = ioPrueba();
+    const interp = new Chispa.Interprete(io, Object.assign({ limitePasos: 300000 }, opciones || {}));
+    interp.ejecutar(codigo);
+  } catch (e) {
+    fallo = e;
+  }
+  if (!fallo) throw new Error('esperaba un error y no ocurrió');
+  if (!(fallo instanceof Chispa.ErrorChispa)) throw new Error('error inesperado: ' + fallo.stack);
+  if (fragmento && !fallo.message.includes(fragmento)) throw new Error('mensaje inesperado: ' + fallo.message);
+  if (lineaEsperada !== undefined && fallo.linea !== lineaEsperada) throw new Error('línea ' + fallo.linea + ', esperaba ' + lineaEsperada);
+}
+
 console.log('\nChispa ' + Chispa.VERSION + ' — pruebas\n');
 
 probar('aritmética, precedencia y números', () => {
@@ -603,6 +618,162 @@ probar('las listas públicas del lenguaje coinciden con el intérprete', () => {
   igual(Chispa.CONSTANTES.slice().sort(), ['alto', 'ancho', 'pi', 'tau']);
   if (!Chispa.PALABRAS_CLAVE.includes('intentar') || !Chispa.PALABRAS_CLAVE.includes('atrapa')) throw new Error('faltan palabras clave nuevas');
   igual(Chispa.LITERALES, ['verdad', 'mentira', 'nada']);
+});
+
+probar('rangos con paso: a..b..paso', () => {
+  const { io } = ejecutar([
+    'haz r = []',
+    'para i en 0..10..3 { agrega(r, i) }',
+    'muestra(r)',
+    'haz s = []',
+    'para i en 10..0..-3 { agrega(s, i) }',
+    'muestra(s)',
+    'haz t = []',
+    'para i en 0..1..0.25 { agrega(t, i) }',
+    'muestra(t)',
+    'haz v = []',
+    'para i en 0..5..-1 { agrega(v, i) }',
+    'para i en 5..0..1 { agrega(v, i) }',
+    'muestra(v)',
+    'haz u = []',
+    'para i en 1..6..2 { agrega(u, i) }',
+    'muestra(u)',
+  ].join('\n'));
+  igual(io.salida, ['[0, 3, 6, 9]', '[10, 7, 4, 1]', '[0, 0.25, 0.5, 0.75]', '[]', '[1, 3, 5]']);
+  deberiaFallar('para i en 0..10..0 { }', 'paso distinto de cero', 1);
+  deberiaFallar('para i en 0..10.."dos" { }', 'espera dos números', 1);
+  deberiaFallar('para i en 0..10..verdad { }', 'espera dos números', 1);
+  igual(Chispa.verificar('para i en 0..10..2 {\n  muestra(i)\n}'), []);
+});
+
+probar('para clave, valor en diccionario', () => {
+  const { io } = ejecutar([
+    'haz d = diccionario()',
+    'd["a"] = 1',
+    'd["b"] = 2',
+    'haz salida = []',
+    'para clave, valor en d { agrega(salida, clave + "=" + valor) }',
+    'muestra(une(salida, ","))',
+    'haz copia = diccionario()',
+    'para k, v en d { copia[k] = v * 10 }',
+    'muestra(copia)',
+    'para k, v en d { d[k] += 1 }',
+    'muestra(d)',
+    'haz fs = []',
+    'para k, v en d { agrega(fs, funcion() { devuelve k + v }) }',
+    'muestra(fs[0](), fs[1]())',
+  ].join('\n'));
+  igual(io.salida, ['a=1,b=2', '{"a": 10, "b": 20}', '{"a": 2, "b": 3}', 'a2 b3']);
+  deberiaFallar('para k, v en [1, 2] { }', 'espera un diccionario', 1);
+  deberiaFallar('para k, v en "ab" { }', 'espera un diccionario', 1);
+  deberiaFallar('haz d = diccionario()\nd["a"] = 1\npara k, v en d { v = 2 }', 'es fijo', 3);
+  deberiaFallar('para a, b en 0..3 { }', 'dos nombres solo recorre diccionarios', 1);
+  igual(Chispa.verificar('haz d = diccionario()\npara k, v en d {\n  muestra(k, v)\n}'), []);
+});
+
+probar('fecha y hora', () => {
+  const io = ioPrueba();
+  io.ahora = () => 0;
+  const interp = new Chispa.Interprete(io, { limitePasos: 300000 });
+  interp.ejecutar([
+    'muestra(ahora())',
+    'haz f = fecha()',
+    'muestra(f["anio"], f["mes"], f["dia"], f["hora"], f["minuto"], f["segundo"], f["dia_semana"])',
+    'haz t = tiempo(2026, 12, 30, 14, 5, 9)',
+    'muestra(t, tipo(t))',
+    'haz g = fecha(t)',
+    'muestra(g["anio"], g["mes"], g["dia"], g["hora"], g["minuto"], g["segundo"], g["dia_semana"])',
+    'muestra(tiempo(1970, 1, 1), fecha(0)["dia_semana"])',
+    'muestra(tipo(fecha()), largo(claves(fecha())))',
+  ].join('\n'));
+  igual(io.salida, [
+    '0',
+    '1970 1 1 0 0 0 4',
+    String(Date.UTC(2026, 11, 30, 14, 5, 9)) + ' número',
+    '2026 12 30 14 5 9 3',
+    '0 4',
+    'diccionario 8',
+  ]);
+  deberiaFallar('tiempo(2026, 13, 1)', 'fuera de rango', 1);
+  deberiaFallar('tiempo(2026, 2, 30)', 'fuera de rango', 1);
+  deberiaFallar('tiempo(2026, 1, 1, 24)', 'fuera de rango', 1);
+  deberiaFallar('tiempo(2026, 1, 1, 0, 60)', 'fuera de rango', 1);
+  deberiaFallar('tiempo(2026, 1, 1.5)', 'número entero', 1);
+  deberiaFallar('tiempo(2026, 1)', 'espera entre 3 y 6 argumentos', 1);
+  deberiaFallar('fecha("ayer")', 'debe ser un número', 1);
+  deberiaFallar('fecha(1e20)', 'no es una fecha válida', 1);
+  deberiaFallar('ahora(1)', 'espera 0 argumentos', 1);
+});
+
+probar('aleatorio reproducible con semilla', () => {
+  const { io } = ejecutar([
+    'semilla(123)',
+    'haz a = [aleatorio(0, 1), aleatorio(0, 1), aleatorio(10, 20)]',
+    'semilla(123)',
+    'haz b = [aleatorio(0, 1), aleatorio(0, 1), aleatorio(10, 20)]',
+    'muestra(a == b)',
+    'muestra(a[0] >= 0 y a[0] < 1, a[2] >= 10 y a[2] < 20)',
+    'semilla(999)',
+    'haz c = [aleatorio(0, 1), aleatorio(0, 1)]',
+    'muestra(c == [a[0], a[1]])',
+    'muestra(semilla(7))',
+  ].join('\n'));
+  igual(io.salida, ['verdad', 'verdad verdad', 'mentira', 'nada']);
+  deberiaFallar('semilla("x")', 'debe ser un número', 1);
+  deberiaFallar('semilla()', 'espera 1 argumento', 1);
+  deberiaFallar('semilla(1, 2)', 'espera 1 argumento', 1);
+});
+
+probar('módulos: usar, exporta y ámbito propio', () => {
+  const modulos = {
+    'mate.chispa': [
+      'fijo factor = 3',
+      'haz secreto = 99',
+      'exporta doblar, factor',
+      'funcion doblar(n) { devuelve n * factor }',
+      'muestra("cargando mate")',
+    ].join('\n'),
+    'lib/triple.chispa': [
+      'usar "mate.chispa"',
+      'exporta triple',
+      'funcion triple(n) { devuelve doblar(n) + factor }',
+    ].join('\n'),
+    'oculto.chispa': 'haz interno = 42\nexporta nada_mas\n',
+    'circ_a.chispa': 'usar "circ_b.chispa"\nexporta a\nhaz a = 1',
+    'circ_b.chispa': 'usar "circ_a.chispa"\nexporta b\nhaz b = 2',
+    'roto.chispa': 'exporta no_existe',
+    'error.chispa': 'haz x = 1 / 0',
+  };
+  const io = ioPrueba();
+  const interp = new Chispa.Interprete(io, { limitePasos: 300000, modulos });
+  const codigo = [
+    'usar "mate.chispa"',
+    'usar "mate.chispa"',
+    'usar "lib/triple.chispa"',
+    'muestra(doblar(4), factor, triple(2))',
+  ].join('\n');
+  igual(Chispa.verificar(codigo, { modulos }), []);
+  interp.ejecutar(codigo);
+  igual(io.salida, ['cargando mate', '12 3 9']);
+
+  const verPrivado = Chispa.verificar('usar "mate.chispa"\nmuestra(secreto)', { modulos });
+  igual(verPrivado.length, 1);
+  if (!verPrivado[0].mensaje.includes('No existe la variable "secreto"')) throw new Error('mensaje inesperado: ' + verPrivado[0].mensaje);
+  deberiaFallarCon('usar "mate.chispa"\nmuestra(secreto)', { modulos }, 'No existe la variable "secreto"', 2);
+  deberiaFallarCon('usar "mate.chispa"\ndoblar = 1', { modulos }, 'es fijo', 2);
+  deberiaFallarCon('haz x = 1\nusar "mate.chispa"\nhaz factor = 2', { modulos }, 'es fijo', 3);
+  deberiaFallarCon('usar "circ_a.chispa"', { modulos }, 'Dependencia circular', 1);
+  deberiaFallarCon('usar "roto.chispa"', { modulos }, 'está exportado pero', 1);
+  deberiaFallarCon('usar "error.chispa"', { modulos }, 'En el módulo "error.chispa"', 1);
+  deberiaFallarCon('usar "no-existe.chispa"', { modulos }, 'No puedo cargar el módulo', 1);
+  deberiaFallar('usar "mate.chispa"', 'No puedo cargar el módulo', 1);
+  deberiaFallar('usar mate', 'Después de "usar"', 1);
+  igual(Chispa.verificar('exporta x').map((p) => p.mensaje), ['"x" está exportado pero no existe en este ámbito']);
+
+  const io2 = ioPrueba();
+  const interp2 = new Chispa.Interprete(io2, { limitePasos: 300000, modulos });
+  interp2.ejecutar('exporta x\nhaz x = 5\nmuestra(x)');
+  igual(io2.salida, ['5']);
 });
 
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');

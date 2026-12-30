@@ -4,6 +4,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const path = require('node:path');
 const readline = require('node:readline');
 const Chispa = require('../lang.js');
 
@@ -61,20 +62,39 @@ function formatearProblema(p) {
   return Chispa.formatearError(new Chispa.ErrorChispa(p.mensaje, p.linea));
 }
 
+/* Resuelve una ruta de módulo relativa al archivo que hace "usar". */
+function resolverModulo(ruta, desde) {
+  const base = desde ? path.dirname(desde) : process.cwd();
+  const absoluta = path.resolve(base, ruta);
+  try {
+    const codigo = fs.readFileSync(absoluta, 'utf8');
+    return { ruta: absoluta, codigo };
+  } catch (e) {
+    if (e.code === 'ENOENT') throw new Error('el archivo no existe');
+    if (e.code === 'EISDIR') throw new Error('es una carpeta, no un archivo');
+    throw new Error(e.message);
+  }
+}
+
+function opcionesDeModulos(rutaArchivo) {
+  return { resolverModulo, rutaArchivo: rutaArchivo ? path.resolve(rutaArchivo) : null };
+}
+
 function ejecutarArchivo(rutaArchivo, opciones) {
   const leido = leerArchivo(rutaArchivo);
   if (leido.error) {
     process.stderr.write(`✖ No puedo leer "${rutaArchivo}": ${leido.error}\n`);
     return 1;
   }
+  const modulos = opcionesDeModulos(rutaArchivo);
   if (!opciones.sinVerificar) {
-    const problemas = Chispa.verificar(leido.codigo);
+    const problemas = Chispa.verificar(leido.codigo, modulos);
     if (problemas.length) {
       for (const p of problemas) process.stderr.write('✖ ' + formatearProblema(p) + '\n');
       return 1;
     }
   }
-  const interp = new Chispa.Interprete(ioConsola(process.stdout), { limitePasos: 2000000, maxProfundidad: 1200 });
+  const interp = new Chispa.Interprete(ioConsola(process.stdout), Object.assign({ limitePasos: 2000000, maxProfundidad: 1200 }, modulos));
   try {
     interp.ejecutar(leido.codigo);
   } catch (e) {
@@ -90,7 +110,7 @@ function verificarArchivo(rutaArchivo) {
     process.stderr.write(`✖ No puedo leer "${rutaArchivo}": ${leido.error}\n`);
     return 1;
   }
-  const problemas = Chispa.verificar(leido.codigo);
+  const problemas = Chispa.verificar(leido.codigo, opcionesDeModulos(rutaArchivo));
   if (problemas.length === 0) {
     process.stdout.write(`✓ ${rutaArchivo}: sin problemas\n`);
     return 0;
@@ -120,7 +140,7 @@ function llavesAbiertas(texto) {
 
 function repl() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'chispa› ' });
-  const interp = new Chispa.Interprete(ioConsola(process.stdout), { limitePasos: 2500000, maxProfundidad: 1200 });
+  const interp = new Chispa.Interprete(ioConsola(process.stdout), Object.assign({ limitePasos: 2500000, maxProfundidad: 1200 }, opcionesDeModulos(null)));
   let pendiente = '';
   process.stdout.write(`Chispa ${VERSION} — escribe "salir" o pulsa Ctrl+D para terminar.\n`);
   rl.prompt();

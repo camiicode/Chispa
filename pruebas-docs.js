@@ -24,14 +24,20 @@ function ioPrueba() {
   return io;
 }
 
+/* Módulos virtuales para los ejemplos de la documentación que usan "usar". */
+const MODULOS = {
+  'saludos.chispa': 'fijo idioma = "español"\nfuncion saludar(nombre) { devuelve "Hola, " + nombre }\nexporta saludar, idioma\n',
+  'util.chispa': 'funcion doblar(n) { devuelve n * 2 }\nexporta doblar\n',
+};
+
 function ejecutarBloque(codigo) {
-  const problemas = Chispa.verificar(codigo);
+  const problemas = Chispa.verificar(codigo, { modulos: MODULOS });
   if (problemas.length) {
     const p = problemas[0];
     throw new Error('la revisión encontró: ' + Chispa.formatearError(new Chispa.ErrorChispa(p.mensaje, p.linea)));
   }
   const io = ioPrueba();
-  const interp = new Chispa.Interprete(io, { limitePasos: 2500000 });
+  const interp = new Chispa.Interprete(io, { limitePasos: 2500000, modulos: MODULOS });
   interp.ejecutar(codigo);
   if (io.animacion) {
     const fn = io.animacion;

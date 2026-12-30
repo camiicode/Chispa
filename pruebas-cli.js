@@ -167,5 +167,33 @@ probar('en la consola, animar pinta un cuadro y el dibujo no falla', () => conTe
   igual(r.stdout.trim(), 'cuadro en t=0');
 }));
 
+probar('los módulos se cargan desde archivos relativos al programa', () => conTemporales((dir) => {
+  fs.mkdirSync(path.join(dir, 'lib'));
+  fs.writeFileSync(path.join(dir, 'lib', 'mate.chispa'), 'fijo factor = 3\nfuncion doblar(n) { devuelve n * factor }\nexporta doblar, factor\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'lib', 'triple.chispa'), 'usar "mate.chispa"\nfuncion triple(n) { devuelve doblar(n) + factor }\nexporta triple\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'main.chispa'), 'usar "lib/mate.chispa"\nusar "lib/triple.chispa"\nmuestra(doblar(4), factor, triple(2))\n', 'utf8');
+  const v = correr(['verificar', path.join(dir, 'main.chispa')]);
+  igual(v.status, 0, unir(v));
+  const r = correr(['ejecutar', path.join(dir, 'main.chispa')]);
+  igual(r.status, 0, unir(r));
+  igual(r.stdout.trim(), '12 3 9');
+}));
+
+probar('errores de módulos en la CLI', () => conTemporales((dir) => {
+  fs.writeFileSync(path.join(dir, 'roto.chispa'), 'usar "no-existe.chispa"\n', 'utf8');
+  const r = correr(['ejecutar', path.join(dir, 'roto.chispa')]);
+  igual(r.status, 1, unir(r));
+  incluye(r.stderr, 'No puedo cargar el módulo');
+  incluye(r.stderr, 'no-existe.chispa');
+  fs.writeFileSync(path.join(dir, 'a.chispa'), 'usar "b.chispa"\nexporta ax\nhaz ax = 1\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'b.chispa'), 'usar "a.chispa"\nexporta bx\nhaz bx = 2\n', 'utf8');
+  const ciclo = correr(['ejecutar', path.join(dir, 'a.chispa')]);
+  igual(ciclo.status, 1, unir(ciclo));
+  incluye(ciclo.stderr, 'Dependencia circular');
+  fs.writeFileSync(path.join(dir, 'mal.chispa'), 'exporta nada_a\n', 'utf8');
+  const v = correr(['verificar', path.join(dir, 'mal.chispa')]);
+  igual(v.status, 1, unir(v));
+}));
+
 console.log('\n' + (total - fallos) + '/' + total + ' pruebas pasaron\n');
 if (fallos > 0) process.exitCode = 1;

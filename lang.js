@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
 
   class ErrorChispa extends Error {
     constructor(mensaje, linea) {
@@ -26,12 +26,14 @@
   const PALABRAS_CLAVE = [
     'haz', 'fijo', 'si', 'sino', 'mientras', 'repite', 'veces', 'como', 'para', 'en',
     'funcion', 'devuelve', 'rompe', 'sigue', 'intentar', 'atrapa', 'y', 'o', 'no',
+    'usar', 'exporta',
   ];
   const LITERALES = ['verdad', 'mentira', 'nada'];
   const PALABRAS = new Set(PALABRAS_CLAVE.concat(LITERALES));
   const NATIVAS = [
     'muestra', 'error',
-    'raiz', 'abs', 'sen', 'cos', 'tan', 'piso', 'techo', 'redondea', 'min', 'max', 'aleatorio', 'limita',
+    'raiz', 'abs', 'sen', 'cos', 'tan', 'piso', 'techo', 'redondea', 'min', 'max', 'aleatorio', 'semilla', 'limita',
+    'ahora', 'fecha', 'tiempo',
     'largo', 'mayus', 'minus', 'recorta', 'divide', 'letras', 'cadena', 'contiene', 'busca', 'reemplaza', 'trozo', 'invierte',
     'une', 'agrega', 'quita', 'inserta', 'borra', 'suma', 'rango', 'ordena', 'mapea', 'filtra', 'acumula', 'tipo',
     'diccionario', 'claves', 'valores',
@@ -213,15 +215,32 @@
           case 'para': {
             this.avanzar();
             const nombre = this.exigir('id', undefined, 'Después de "para" va un nombre').valor;
+            let nombre2 = null;
+            if (this.comer('op', ',')) nombre2 = this.exigir('id', undefined, 'Después de "," va un nombre').valor;
             this.exigir('kw', 'en', 'Esperaba "en" (ejemplo: para x en lista { … } o para i en 0..10 { … })');
             const primera = this.expresion();
             if (this.comer('op', '..')) {
               const hasta = this.expresion();
+              let paso = null;
+              if (this.comer('op', '..')) paso = this.expresion();
+              if (nombre2) this.error('"para" con dos nombres solo recorre diccionarios (ejemplo: para clave, valor en d)', t);
               const cuerpo = this.bloque();
-              return { tipo: 'para', nombre, desde: primera, hasta, cuerpo, linea: t.linea };
+              return { tipo: 'para', nombre, desde: primera, hasta, paso, cuerpo, linea: t.linea };
             }
             const cuerpo = this.bloque();
-            return { tipo: 'paraCada', nombre, coleccion: primera, cuerpo, linea: t.linea };
+            return { tipo: 'paraCada', nombre, nombre2, coleccion: primera, cuerpo, linea: t.linea };
+          }
+          case 'usar': {
+            this.avanzar();
+            const ruta = this.exigir('cad', undefined, 'Después de "usar" va la ruta de un módulo entre comillas (ejemplo: usar "util.chispa")');
+            if (ruta.valor === null || ruta.valor === undefined) this.error('La ruta de "usar" debe ser un texto fijo, sin interpolación', ruta);
+            return { tipo: 'usar', ruta: ruta.valor, linea: t.linea };
+          }
+          case 'exporta': {
+            this.avanzar();
+            const nombres = [this.exigir('id', undefined, 'Después de "exporta" va un nombre').valor];
+            while (this.comer('op', ',')) nombres.push(this.exigir('id', undefined, 'Después de "," va un nombre').valor);
+            return { tipo: 'exporta', nombres, linea: t.linea };
           }
           case 'funcion': {
             if (this.mirar(1).tipo === 'id') {
@@ -523,6 +542,94 @@
     return false;
   }
 
+  /* ---------- Módulos y azar reproducible ---------- */
+  function tienePropia(obj, clave) {
+    return Object.prototype.hasOwnProperty.call(obj, clave);
+  }
+
+  /* Une "desde" (ruta del módulo que importa) con "ruta" sin usar node:path,
+     para que sirva también en el navegador. */
+  function unirRuta(desde, ruta) {
+    if (ruta.startsWith('/') || !desde) return ruta;
+    const partes = desde.split('/').slice(0, -1).concat(ruta.split('/'));
+    const salida = [];
+    for (const parte of partes) {
+      if (parte === '' || parte === '.') continue;
+      if (parte === '..') { if (salida.length && salida[salida.length - 1] !== '..') salida.pop(); else salida.push('..'); }
+      else salida.push(parte);
+    }
+    return salida.join('/');
+  }
+
+  function resolverFuenteModulo(ruta, desde, opciones, linea) {
+    const resolver = opciones && opciones.resolverModulo;
+    if (typeof resolver === 'function') {
+      let r;
+      try { r = resolver(ruta, desde || null); }
+      catch (e) {
+        const motivo = e instanceof ErrorChispa ? e.message : (e && e.message ? e.message : String(e));
+        throw new ErrorChispa(`No puedo cargar el módulo "${ruta}": ${motivo}`, linea);
+      }
+      if (!r || typeof r.codigo !== 'string') throw new ErrorChispa(`No puedo cargar el módulo "${ruta}": el resolvedor no devolvió código`, linea);
+      return { ruta: r.ruta || ruta, codigo: r.codigo };
+    }
+    const modulos = opciones && opciones.modulos;
+    if (modulos) {
+      if (tienePropia(modulos, ruta)) return { ruta: ruta, codigo: modulos[ruta] };
+      const relativa = unirRuta(desde, ruta);
+      if (tienePropia(modulos, relativa)) return { ruta: relativa, codigo: modulos[relativa] };
+    }
+    throw new ErrorChispa(`No puedo cargar el módulo "${ruta}" en este entorno. Los módulos se cargan con la CLI o con un resolvedor en las opciones del intérprete`, linea);
+  }
+
+  /* Exportaciones visibles de un módulo, sin ejecutarlo (para el verificador). */
+  function exportacionesEstaticas(codigoModulo, rutaModulo, rutaDesde, opciones, linea, visitando) {
+    visitando = visitando || new Set();
+    if (visitando.has(rutaModulo)) {
+      throw new ErrorChispa(`Dependencia circular entre módulos: ${Array.from(visitando).concat(rutaModulo).join(' -> ')}`, linea);
+    }
+    visitando.add(rutaModulo);
+    try {
+      let ast;
+      try { ast = analizar(codigoModulo); }
+      catch (e) {
+        if (e instanceof ErrorChispa) throw new ErrorChispa(`En el módulo "${rutaModulo}" (línea ${e.linea}): ${e.message}`, linea);
+        throw e;
+      }
+      const declarados = new Set();
+      const exportados = [];
+      for (const s of ast.cuerpo) {
+        if (s.tipo === 'decl' || s.tipo === 'funcion') declarados.add(s.nombre);
+        else if (s.tipo === 'exporta') for (const nombre of s.nombres) exportados.push(nombre);
+        else if (s.tipo === 'usar') {
+          /* Los nombres importados por el módulo también se pueden exportar. */
+          const sub = resolverFuenteModulo(s.ruta, rutaModulo, opciones, linea);
+          for (const nombre of exportacionesEstaticas(sub.codigo, sub.ruta, rutaModulo, opciones, linea, visitando)) declarados.add(nombre);
+        }
+      }
+      for (const nombre of exportados) {
+        if (!declarados.has(nombre)) {
+          throw new ErrorChispa(`El módulo "${rutaModulo}": "${nombre}" está exportado pero no lo define`, linea);
+        }
+      }
+      return exportados;
+    } finally {
+      visitando.delete(rutaModulo);
+    }
+  }
+
+  /* Generador mulberry32: misma semilla, misma secuencia en cualquier motor. */
+  function crearGeneradorAzar(semilla) {
+    let s = Math.floor(semilla) >>> 0;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   /* ============ 4. ENTORNOS ============ */
   class Entorno {
     constructor(padre) { this.vars = new Map(); this.padre = padre || null; }
@@ -675,6 +782,12 @@
       this.global.vars.set('alto', { valor: 600, fijo: true });
       this.global.definir('pi', Math.PI, true, 0);
       this.global.definir('tau', Math.PI * 2, true, 0);
+      this.opcionesModulo = { resolverModulo: opciones.resolverModulo, modulos: opciones.modulos };
+      this.rutaActual = opciones.rutaArchivo || null;
+      this.modulos = new Map();
+      this.cargando = [];
+      this.exportaciones = null;
+      this.generadorAzar = null;
       this.instalarNucleo();
     }
 
@@ -705,6 +818,7 @@
         if (e instanceof SenalDevolver) throw new ErrorChispa('"devuelve" solo funciona dentro de una función', this.linea);
         if (e instanceof SenalRomper) throw new ErrorChispa('"rompe" solo funciona dentro de un bucle', this.linea);
         if (e instanceof SenalSeguir) throw new ErrorChispa('"sigue" solo funciona dentro de un bucle', this.linea);
+        if (e instanceof RangeError) throw new ErrorChispa('Demasiada recursión: una función se llama sin parar', this.linea);
         throw e;
       }
       return null;
@@ -722,14 +836,16 @@
       }
     }
 
-    /* Ejecuta un bucle: `total` vueltas, con la variable del bucle fija en cada una. */
-    ejecutarBucle(total, valorEn, cuerpo, nombre, env, linea) {
+    /* Ejecuta un bucle: `total` vueltas, con las variables del bucle fijas en cada una.
+       `valoresEn(k)` devuelve la lista de valores de las variables de esa vuelta. */
+    ejecutarBucle(total, valoresEn, cuerpo, nombres, env, linea) {
       this.bucle++;
       try {
         for (let k = 0; k < total; k++) {
           this.paso(linea);
           const dentro = new Entorno(env);
-          if (nombre) dentro.definir(nombre, valorEn(k), true, linea);
+          const valores = valoresEn(k);
+          for (let j = 0; j < nombres.length; j++) dentro.definir(nombres[j], valores[j], true, linea);
           try { this.ejecutarBloque(cuerpo, dentro); }
           catch (e) {
             if (e instanceof SenalRomper) break;
@@ -771,26 +887,68 @@
         case 'repite': {
           const veces = this.evaluar(s.veces, env);
           if (typeof veces !== 'number' || !Number.isFinite(veces)) throw new ErrorChispa('"repite" espera un número entero de veces', s.linea);
-          this.ejecutarBucle(Math.floor(veces), (k) => k, s.cuerpo, s.nombre, env, s.linea);
+          this.ejecutarBucle(Math.floor(veces), (k) => [k], s.cuerpo, s.nombre ? [s.nombre] : [], env, s.linea);
           return;
         }
         case 'para': {
           const desde = this.evaluar(s.desde, env);
           const hasta = this.evaluar(s.hasta, env);
-          if (typeof desde !== 'number' || typeof hasta !== 'number') throw new ErrorChispa('"para" espera dos números en el rango (ejemplo: 0..10)', s.linea);
-          const base = Math.ceil(desde);
-          const total = Math.max(0, Math.ceil(hasta) - base);
-          this.ejecutarBucle(total, (k) => base + k, s.cuerpo, s.nombre, env, s.linea);
+          const paso = s.paso ? this.evaluar(s.paso, env) : 1;
+          if (typeof desde !== 'number' || typeof hasta !== 'number' || typeof paso !== 'number') throw new ErrorChispa('"para" espera dos números en el rango (ejemplo: 0..10)', s.linea);
+          if (!Number.isFinite(paso) || paso === 0) throw new ErrorChispa('"para" espera un paso distinto de cero en el rango (ejemplo: 0..10..2)', s.linea);
+          const base = paso > 0 ? Math.ceil(desde) : Math.floor(desde);
+          let total = paso > 0 ? Math.ceil((hasta - base) / paso) : Math.ceil((base - hasta) / (-paso));
+          if (!(total > 0)) total = 0;
+          while (total > 0) {
+            const ultimo = base + (total - 1) * paso;
+            if (paso > 0 ? ultimo < hasta : ultimo > hasta) break;
+            total--;
+          }
+          this.ejecutarBucle(total, (k) => [base + k * paso], s.cuerpo, [s.nombre], env, s.linea);
           return;
         }
         case 'paraCada': {
           const coleccion = this.evaluar(s.coleccion, env);
+          if (s.nombre2 && !(coleccion instanceof Map)) {
+            throw new ErrorChispa('"para clave, valor en" espera un diccionario', s.linea);
+          }
+          const nombres = s.nombre2 ? [s.nombre, s.nombre2] : [s.nombre];
           let elementos;
-          if (Array.isArray(coleccion)) elementos = coleccion.slice();
-          else if (typeof coleccion === 'string') elementos = Array.from(coleccion);
-          else if (coleccion instanceof Map) elementos = Array.from(coleccion.keys());
-          else throw new ErrorChispa('"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)', s.linea);
-          this.ejecutarBucle(elementos.length, (k) => elementos[k], s.cuerpo, s.nombre, env, s.linea);
+          let valoresEn;
+          if (Array.isArray(coleccion)) {
+            elementos = coleccion.slice();
+            valoresEn = (k) => [elementos[k]];
+          } else if (typeof coleccion === 'string') {
+            elementos = Array.from(coleccion);
+            valoresEn = (k) => [elementos[k]];
+          } else if (coleccion instanceof Map) {
+            if (s.nombre2) {
+              elementos = Array.from(coleccion.entries());
+              valoresEn = (k) => [elementos[k][0], elementos[k][1]];
+            } else {
+              elementos = Array.from(coleccion.keys());
+              valoresEn = (k) => [elementos[k]];
+            }
+          } else {
+            throw new ErrorChispa('"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)', s.linea);
+          }
+          this.ejecutarBucle(elementos.length, valoresEn, s.cuerpo, nombres, env, s.linea);
+          return;
+        }
+        case 'usar': {
+          const mod = this.cargarModulo(s.ruta, s.linea);
+          for (const [nombre, valor] of mod.exportaciones) {
+            const previa = env.vars.get(nombre);
+            if (previa) {
+              if (previa.fijo && previa.valor === valor) continue;
+              throw new ErrorChispa(`"${nombre}" es fijo: no lo puedo definir otra vez`, s.linea);
+            }
+            env.definir(nombre, valor, true, s.linea);
+          }
+          return;
+        }
+        case 'exporta': {
+          if (this.exportaciones) for (const nombre of s.nombres) this.exportaciones.add(nombre);
           return;
         }
         case 'funcion':
@@ -824,6 +982,55 @@
         default:
           throw new ErrorChispa(`No sé ejecutar "${s.tipo}"`, s.linea);
       }
+    }
+
+    /* Carga un módulo una sola vez por intérprete, en su propio ámbito hijo del global. */
+    cargarModulo(ruta, linea) {
+      const fuente = resolverFuenteModulo(ruta, this.rutaActual, this.opcionesModulo, linea);
+      const id = fuente.ruta;
+      if (this.modulos.has(id)) return this.modulos.get(id);
+      if (this.cargando.includes(id)) {
+        throw new ErrorChispa(`Dependencia circular entre módulos: ${this.cargando.concat(id).join(' -> ')}`, linea);
+      }
+      let ast;
+      try { ast = analizar(fuente.codigo); }
+      catch (e) {
+        if (e instanceof ErrorChispa) throw new ErrorChispa(`En el módulo "${ruta}" (línea ${e.linea}): ${e.message}`, linea);
+        throw e;
+      }
+      this.cargando.push(id);
+      const rutaPrevia = this.rutaActual;
+      const exportacionesPrevias = this.exportaciones;
+      const buclePrevio = this.bucle;
+      this.rutaActual = id;
+      this.exportaciones = new Set();
+      this.bucle = 0;
+      const entornoModulo = new Entorno(this.global);
+      let resultado;
+      try {
+        try {
+          this.declararFunciones(ast.cuerpo, entornoModulo);
+          for (const st of ast.cuerpo) { if (st.tipo !== 'funcion') this.ejecutarSentencia(st, entornoModulo); }
+        } catch (e) {
+          if (e instanceof ErrorChispa) throw new ErrorChispa(`En el módulo "${ruta}" (línea ${e.linea}): ${e.message}`, linea);
+          throw e;
+        }
+        const exportadas = new Map();
+        for (const nombre of this.exportaciones) {
+          if (!entornoModulo.vars.has(nombre)) {
+            throw new ErrorChispa(`El módulo "${ruta}": "${nombre}" está exportado pero no lo define`, linea);
+          }
+          exportadas.set(nombre, entornoModulo.vars.get(nombre).valor);
+        }
+        resultado = { exportaciones: exportadas };
+        this.modulos.set(id, resultado);
+      } finally {
+        this.cargando.pop();
+        this.rutaActual = rutaPrevia;
+        this.exportaciones = exportacionesPrevias;
+        this.bucle = buclePrevio;
+      }
+      return resultado;
     }
 
     ejecutarAsignacion(s, env) {
@@ -964,6 +1171,7 @@
         return null;
       } catch (err) {
         if (err instanceof SenalDevolver) return err.valor;
+        if (err instanceof RangeError) throw new ErrorChispa('Demasiada recursión: una función se llama sin parar', linea);
         throw err;
       } finally {
         this.bucle = bucleGuardado;
@@ -1005,7 +1213,55 @@
         revisarArgs('aleatorio', a, 2, 2, l);
         const desde = num('aleatorio', a, 0, l);
         const hasta = num('aleatorio', a, 1, l);
-        return desde + Math.random() * (hasta - desde);
+        const r = yo.generadorAzar ? yo.generadorAzar() : Math.random();
+        return desde + r * (hasta - desde);
+      });
+      yo.nativo('semilla', (a, _i, l) => {
+        revisarArgs('semilla', a, 1, 1, l);
+        const s = num('semilla', a, 0, l);
+        if (!Number.isFinite(s)) throw new ErrorChispa('"semilla" necesita un número finito', l);
+        yo.generadorAzar = crearGeneradorAzar(s);
+        return null;
+      });
+
+      /* fecha y hora (UTC) */
+      yo.nativo('ahora', (a, _i, l) => {
+        revisarArgs('ahora', a, 0, 0, l);
+        const ms = typeof yo.io.ahora === 'function' ? yo.io.ahora() : Date.now();
+        if (typeof ms !== 'number' || !Number.isFinite(ms)) throw new ErrorChispa('"ahora": el reloj del entorno no devolvió una hora válida', l);
+        return ms;
+      });
+      yo.nativo('fecha', (a, _i, l) => {
+        revisarArgs('fecha', a, 0, 1, l);
+        const ms = a.length ? num('fecha', a, 0, l) : (typeof yo.io.ahora === 'function' ? yo.io.ahora() : Date.now());
+        const d = new Date(ms);
+        if (Number.isNaN(d.getTime())) throw new ErrorChispa('"fecha": el instante no es una fecha válida', l);
+        const r = new Map();
+        r.set('anio', d.getUTCFullYear());
+        r.set('mes', d.getUTCMonth() + 1);
+        r.set('dia', d.getUTCDate());
+        r.set('hora', d.getUTCHours());
+        r.set('minuto', d.getUTCMinutes());
+        r.set('segundo', d.getUTCSeconds());
+        r.set('milisegundo', d.getUTCMilliseconds());
+        r.set('dia_semana', d.getUTCDay());
+        return r;
+      });
+      yo.nativo('tiempo', (a, _i, l) => {
+        revisarArgs('tiempo', a, 3, 6, l);
+        const anio = entero('tiempo', a, 0, l);
+        const mes = entero('tiempo', a, 1, l);
+        const dia = entero('tiempo', a, 2, l);
+        const hora = a.length > 3 ? entero('tiempo', a, 3, l) : 0;
+        const minuto = a.length > 4 ? entero('tiempo', a, 4, l) : 0;
+        const segundo = a.length > 5 ? entero('tiempo', a, 5, l) : 0;
+        const fuera = () => new ErrorChispa('"tiempo": fecha u hora fuera de rango (los meses van de 1 a 12 y el año desde 1)', l);
+        if (anio < 1 || anio > 9999 || mes < 1 || mes > 12 || dia < 1 || dia > 31 || hora < 0 || hora > 23 || minuto < 0 || minuto > 59 || segundo < 0 || segundo > 59) throw fuera();
+        const d = new Date(0);
+        d.setUTCFullYear(anio, mes - 1, dia);
+        d.setUTCHours(hora, minuto, segundo, 0);
+        if (d.getUTCFullYear() !== anio || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia || d.getUTCHours() !== hora || d.getUTCMinutes() !== minuto || d.getUTCSeconds() !== segundo) throw fuera();
+        return d.getTime();
       });
       yo.nativo('limita', (a, _i, l) => {
         revisarArgs('limita', a, 3, 3, l);
@@ -1272,7 +1528,10 @@
   /* ============ 7. VERIFICADOR ESTÁTICO ============ */
   /* Revisa el programa sin ejecutarlo. Devuelve una lista de { linea, mensaje }.
      Solo informa de errores que con seguridad ocurririan: no es un analizador de tipos. */
-  function verificar(codigo) {
+  function verificar(codigo, opcionesVerificacion) {
+    opcionesVerificacion = opcionesVerificacion || {};
+    const opciones = opcionesVerificacion;
+    const rutaActual = opcionesVerificacion.rutaArchivo || null;
     let ast;
     try {
       ast = analizar(codigo);
@@ -1297,6 +1556,22 @@
       for (const s of lista) {
         if (s.tipo === 'decl') ambito.declarados.add(s.nombre);
         else if (s.tipo === 'funcion') definirEnAmbito(s.nombre, true, s.linea, ambito);
+      }
+      for (const s of lista) {
+        if (s.tipo !== 'usar') continue;
+        try {
+          const fuente = resolverFuenteModulo(s.ruta, rutaActual, opciones, s.linea);
+          const nombres = exportacionesEstaticas(fuente.codigo, fuente.ruta, rutaActual, opciones, s.linea);
+          for (const nombre of nombres) {
+            if (!ambito.declarados.has(nombre)) {
+              ambito.declarados.add(nombre);
+              ambito.estado.set(nombre, { fijo: true });
+            }
+          }
+        } catch (e) {
+          if (!(e instanceof ErrorChispa)) throw e;
+          reportar(s.linea, e.message);
+        }
       }
     }
 
@@ -1337,10 +1612,12 @@
       revisarLista(lista, a);
     }
 
-    function bloqueBucle(cuerpo, padre, nombre) {
+    function bloqueBucle(cuerpo, padre, nombres) {
       const a = nuevoAmbito(padre, undefined, true);
-      a.declarados.add(nombre);
-      a.estado.set(nombre, { fijo: true });
+      for (const nombre of [].concat(nombres)) {
+        a.declarados.add(nombre);
+        a.estado.set(nombre, { fijo: true });
+      }
       preDeclarar(cuerpo, a);
       revisarLista(cuerpo, a);
     }
@@ -1396,11 +1673,20 @@
         case 'para':
           revisarExpresion(s.desde, ambito);
           revisarExpresion(s.hasta, ambito);
+          if (s.paso) revisarExpresion(s.paso, ambito);
           bloqueBucle(s.cuerpo, ambito, s.nombre);
           return;
         case 'paraCada':
           revisarExpresion(s.coleccion, ambito);
-          bloqueBucle(s.cuerpo, ambito, s.nombre);
+          bloqueBucle(s.cuerpo, ambito, s.nombre2 ? [s.nombre, s.nombre2] : s.nombre);
+          return;
+        case 'usar':
+          /* Los nombres importados ya se añadieron en preDeclarar. */
+          return;
+        case 'exporta':
+          for (const nombre of s.nombres) {
+            if (!buscarAmbito(nombre, ambito)) reportar(s.linea, `"${nombre}" está exportado pero no existe en este ámbito`);
+          }
           return;
         case 'funcion':
           revisarFuncion(s.params, s.cuerpo, ambito, s.linea);
