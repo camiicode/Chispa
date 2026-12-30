@@ -2,17 +2,30 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico. Los hitos siguen la numeración de `camiicode/camiicoderules`.
 
-## [No publicado]
+## [1.2.0] — 2026-12-30 — `MILESTONE-1.2.0`
 
 ### Añadido
 
+- **Lenguaje**
+  - Módulos: `usar "ruta.chispa"` carga otro archivo una sola vez, en su propio ámbito, y trae al ámbito actual solo lo que el módulo declare con `exporta nombre1, nombre2`. Las rutas se resuelven desde el archivo que importa; las importaciones son fijas y los ciclos dan error.
+  - Rangos con paso: `para i en a..b..paso` (paso positivo o negativo; el final no entra). `paso` no puede ser cero.
+  - Diccionarios con clave y valor a la vez: `para clave, valor en d`.
+- **Biblioteca estándar**
+  - `semilla(n)` fija la semilla de `aleatorio(a, b)` para obtener secuencias reproducibles (generador mulberry32, igual en cualquier motor).
+  - Fecha y hora en UTC: `ahora()` (milisegundos desde 1970), `fecha([instante])` (diccionario con `anio`, `mes`, `dia`, `hora`, `minuto`, `segundo`, `milisegundo` y `dia_semana`) y `tiempo(anio, mes, dia, [hora, minuto, segundo])` (milisegundos).
+- **Verificador estático**: reconoce `usar`, `exporta`, rangos con paso y `para clave, valor en d`; con un resolvedor de módulos en las opciones comprueba que los nombres importados existen y que lo exportado está definido.
+- **CLI**: `ejecutar` y `verificar` resuelven módulos relativos al archivo del programa. El REPL también puede usar módulos (relativos al directorio actual).
 - **Sitio web**: el IDE en `/ide/` añade un botón «← Volver a la web» que lleva a la portada, junto al de Documentación. Así se puede volver al resto del sitio sin usar el botón atrás del navegador.
 
 ### Corregido
 
 - **IDE**: al desplazar el editor, la capa con el resaltado de sintaxis no se movía porque el desplazamiento se aplicaba al `<code>` interior y no al `<pre>` que lo contiene. Ahora el texto resaltado sigue al cursor y a los números de línea; las líneas nuevas se ven al escribirlas.
+- **Núcleo**: una recursión que agotaba la pila de JavaScript antes del límite de Chispa ahora informa `Demasiada recursión: una función se llama sin parar` en vez de un error interno.
 
 ### Cambiado
+
+- `VERSION` y `package.json` pasan a `1.2.0`; las palabras clave son 21 (`usar`, `exporta`) y las funciones nativas 57 (`semilla`, `ahora`, `fecha`, `tiempo`).
+- La documentación, la guía de bolsillo del IDE y `AGENTS.md` cubren módulos, rangos con paso, `para clave, valor` y las funciones de fecha y azar.
 
 - **Sitio web**: el sitio de GitHub Pages pasa a Astro + Starlight (`web/`). Portada promocional con ejemplos, características, inicio rápido y tarjetas de la documentación; documentación en `/docs/` con búsqueda, navegación lateral y tema claro/oscuro; IDE en `/ide/`.
 - La documentación y el IDE se sincronizan al construir (`web/scripts/sincronizar.cjs`). Astro y Starlight son dependencias de desarrollo; el núcleo, la CLI y las pruebas siguen sin dependencias.

@@ -28,7 +28,7 @@ npx chispa ejecutar ejemplos/hola.chispa
 | `chispa ejecutar <archivo.chispa>` | `correr`, `run` | Revisa el programa y, si no hay problemas, lo ejecuta. |
 | `chispa verificar <archivo.chispa> [más…]` | `check` | Revisa uno o varios programas sin ejecutarlos. |
 | `chispa repl` | — | Abre la consola interactiva. |
-| `chispa version` | `--version`, `-v` | Muestra la versión (`1.1.0`). |
+| `chispa version` | `--version`, `-v` | Muestra la versión (`1.2.0`). |
 | `chispa ayuda` | `--help`, `-h` | Muestra la ayuda. |
 
 Sin argumentos se muestra la ayuda.
@@ -54,6 +54,17 @@ crece: 1
 3. Crea el intérprete y ejecuta el programa. Si hay un error en tiempo de ejecución, lo muestra con su línea y sale con código 1.
 
 Opción `--sin-verificar`: se salta el paso 2. Útil para probar qué error daría el programa en tiempo de ejecución, pero no se recomienda en el uso normal.
+
+### Módulos
+
+Si el programa usa `usar "ruta.chispa"`, la CLI resuelve la ruta **desde el archivo que hace `usar`** y lee el módulo del disco. `chispa verificar` también sigue los módulos para conocer sus exportaciones y revisar el programa principal. Un módulo se ejecuta una sola vez, en su propio ámbito, y solo lo exportado con `exporta` queda disponible. Los ciclos y los archivos que faltan se informan con su línea.
+
+```chispa
+usar "util.chispa"
+muestra(doblar(21))
+```
+
+El REPL también acepta `usar`, con rutas relativas al directorio desde el que se abrió.
 
 ### `chispa verificar`
 
@@ -83,7 +94,7 @@ node bin/chispa.js repl
 ```
 
 ```text
-Chispa 1.1.0 — escribe "salir" o pulsa Ctrl+D para terminar.
+Chispa 1.2.0 — escribe "salir" o pulsa Ctrl+D para terminar.
 chispa› haz x = 6
 chispa› muestra(x * 7)
 42

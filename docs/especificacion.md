@@ -1,6 +1,6 @@
-# Especificación del lenguaje Chispa — versión 1.1.0
+# Especificación del lenguaje Chispa — versión 1.2.0
 
-Documento normativo. Define la sintaxis, las reglas estáticas y la semántica de Chispa 1.1.0. La implementación de referencia es `lang.js`; cualquier otra implementación (el IDE, la CLI, integraciones) debe coincidir con lo que aquí se describe.
+Documento normativo. Define la sintaxis, las reglas estáticas y la semántica de Chispa 1.2.0. La implementación de referencia es `lang.js`; cualquier otra implementación (el IDE, la CLI, integraciones) debe coincidir con lo que aquí se describe.
 
 Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **puede** (permitido u opcional).
 
@@ -12,7 +12,7 @@ Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **pu
   - `MENOR`: añade funciones o sintaxis compatible con los programas existentes.
   - `MAYOR`: cambia o retira comportamiento; los programas antiguos pueden dejar de funcionar.
 - Los hitos de desarrollo siguen `MILESTONE-X.Y.Z` e `HOTFIX-X.Y.Z` (ver `ROADMAP.md`).
-- Versión actual: **1.1.0**.
+- Versión actual: **1.2.0**.
 
 ## 2. Modelo de ejecución
 
@@ -56,7 +56,7 @@ Palabras clave normativas: **debe** (obligatorio), **no debe** (prohibido), **pu
 
 ### 3.3 Palabras clave y literales
 
-- **Palabras clave** (19): `haz`, `fijo`, `si`, `sino`, `mientras`, `repite`, `veces`, `como`, `para`, `en`, `funcion`, `devuelve`, `rompe`, `sigue`, `intentar`, `atrapa`, `y`, `o`, `no`.
+- **Palabras clave** (21): `haz`, `fijo`, `si`, `sino`, `mientras`, `repite`, `veces`, `como`, `para`, `en`, `funcion`, `devuelve`, `rompe`, `sigue`, `intentar`, `atrapa`, `y`, `o`, `no`, `usar`, `exporta`.
 - **Literales reservados** (3): `verdad`, `mentira`, `nada`.
 
 La lista canónica está en `Chispa.PALABRAS_CLAVE` y `Chispa.LITERALES`.
@@ -109,7 +109,9 @@ sentencia       = "haz" id "=" expresion
                 | "si" expresion bloque [ "sino" ( bloque | sentencia_si ) ]
                 | "mientras" expresion bloque
                 | "repite" expresion "veces" [ "como" id ] bloque
-                | "para" id "en" expresion [ ".." expresion ] bloque
+                | "para" id [ "," id ] "en" expresion [ ".." expresion [ ".." expresion ] ] bloque
+                | "usar" texto
+                | "exporta" id { "," id }
                 | "funcion" id parametros bloque
                 | "devuelve" [ expresion ]
                 | "rompe"
@@ -145,7 +147,9 @@ argumentos      = expresion { "," expresion } ;
 
 Aclaraciones de la gramática:
 
-- **`para`**: tras `en` se analiza una expresión. Si el siguiente token es `..`, hay un rango (`desde..hasta`); si no, se recorre una colección. `..` no es un operador de expresión: solo existe ahí.
+- **`para`**: tras `en` se analiza una expresión. Si el siguiente token es `..`, hay un rango (`desde..hasta` o `desde..hasta..paso`); si no, se recorre una colección. `..` no es un operador de expresión: solo existe ahí.
+- **`para` con dos nombres**: `para clave, valor en d` solo es válido para colecciones; con un rango es un error de sintaxis. En una colección debe ser un diccionario (error al ejecutar si no).
+- **`usar`**: la ruta debe ser un texto literal sin interpolación. **`exporta`**: lista de identificadores separados por comas.
 - **`si` al final**: solo se admite después de una sentencia que es una expresión suelta (`muestra("x") si cond`) y solo si el token `si` está en la **misma línea** que el final de la expresión. Un `si` al principio de una línea es siempre una sentencia `si`. No se aplica a asignaciones.
 - **`funcion`**: si va seguido de un identificador es una declaración con nombre; si va seguido de `(` es una expresión de función anónima.
 - **Listas**: se admite coma final `[1, 2,]`. En llamadas y parámetros no.
@@ -259,6 +263,7 @@ Destinos válidos: una variable o `coleccion[indice]`.
 ### 7.1 Ámbitos
 
 - El cuerpo del programa se ejecuta en el **ámbito global**.
+- Cada módulo cargado con `usar` se ejecuta en un ámbito hijo nuevo del global: ve las funciones nativas y las constantes, pero no las variables de quien lo importa. Solo sus nombres exportados pasan al ámbito que hace `usar`, como fijos.
 - Cada bloque `{ … }` de `si`, `mientras`, `repite`, `para`, `intentar`, `atrapa` y `funcion` anónima se ejecuta en un ámbito hijo nuevo.
 - El cuerpo de una función con nombre se ejecuta en el ámbito de la llamada (que ya contiene los parámetros), hijo del ámbito donde se declaró la función.
 - En `repite`, `para` y `paraCada` cada vuelta crea un ámbito hijo nuevo que contiene la variable del bucle (fija); las sentencias del cuerpo se ejecutan directamente en ese ámbito.
@@ -304,21 +309,23 @@ Evalúa la condición antes de cada vuelta; si es verdadera, ejecuta el cuerpo e
 
 ### 7.8 `para` con rango
 
-`para nombre en desde..hasta bloque`
+`para nombre en desde..hasta bloque` o `para nombre en desde..hasta..paso bloque`
 
-- `desde` y `hasta` deben ser números; si no: `"para" espera dos números en el rango (ejemplo: 0..10)`.
-- La variable toma los enteros `k` con `k = ceil(desde)` mientras `k < hasta`, avanzando de uno en uno. El valor final **no** entra. Si el rango está vacío o invertido, no hay vueltas.
+- `desde`, `hasta` y `paso` deben ser números; si no: `"para" espera dos números en el rango (ejemplo: 0..10)`.
+- Sin `..paso`, el paso es `1`. Un `paso` cero o no finito es el error `"para" espera un paso distinto de cero en el rango (ejemplo: 0..10..2)`.
+- Con paso positivo, el primer valor es `ceil(desde)` y se avanza sumando `paso` mientras el valor sea `< hasta`. Con paso negativo, el primero es `floor(desde)` y se avanza mientras sea `> hasta`. El valor final **no** entra. Si el rango está vacío o apunta al lado contrario, no hay vueltas.
 - La variable es fija en cada vuelta.
 
 ### 7.9 `para` con colección
 
-`para nombre en coleccion bloque`
+`para nombre en coleccion bloque` o `para clave, valor en diccionario bloque`
 
 - Si `coleccion` es una lista: se recorre una copia superficial hecha al empezar el bucle (los cambios en la lista original durante el bucle no afectan al recorrido).
 - Si es un texto: se recorren sus puntos de código (cada uno como texto de un carácter).
-- Si es un diccionario: se recorren sus claves (instantánea al empezar), en orden de inserción.
+- Si es un diccionario: se recorren sus claves (instantánea al empezar), en orden de inserción. Con dos nombres se recorre una instantánea de pares clave-valor, en orden de inserción.
+- Con dos nombres, cualquier colección que no sea un diccionario es el error `"para clave, valor en" espera un diccionario`.
 - Otro tipo: `"para ... en" espera una lista, un texto, un diccionario o un rango (a..b)`.
-- La variable es fija en cada vuelta y cada vuelta tiene su propio ámbito.
+- Las variables son fijas en cada vuelta y cada vuelta tiene su propio ámbito.
 
 ### 7.10 `intentar` / `atrapa`
 
@@ -334,6 +341,14 @@ Evalúa la condición antes de cada vuelta; si es verdadera, ejecuta el cuerpo e
 
 Evalúa la expresión y descarta el resultado. Con la forma `si` al final, solo la evalúa si la condición es verdadera.
 
+### 7.12 Módulos (`usar` y `exporta`)
+
+- `usar "ruta"` resuelve `ruta` desde el archivo que importa. El anfitrión decide cómo: la CLI usa el sistema de archivos; el intérprete acepta `resolverModulo(ruta, desde)` o un mapa `modulos` en sus opciones. Si no hay forma de resolverlo: `No puedo cargar el módulo "ruta" en este entorno…`.
+- Cada módulo se analiza y ejecuta **una sola vez** por intérprete, en un ámbito hijo del global. Si el módulo falla al analizarse o ejecutarse, el error se informa en la línea del `usar` con `En el módulo "ruta" (línea N): …`.
+- `exporta nombre1, nombre2` marca nombres para exportar. Los nombres se resuelven en el ámbito del módulo al terminar de ejecutarlo; si un nombre exportado no está definido en el módulo: `El módulo "ruta": "nombre" está exportado pero no lo define`. En el programa principal `exporta` no hace nada.
+- Al importar, cada nombre exportado se define como **fijo** en el ámbito actual. Si ya existe ahí con el mismo valor, se omite (repetir el mismo `usar` es inocuo); si existe otro valor o es de otro módulo: error de fijo.
+- Un módulo puede usar otros módulos; las rutas se resuelven desde su propia ruta. Un ciclo produce `Dependencia circular entre módulos: a -> b -> a`.
+
 ## 8. Errores
 
 - Todo error del lenguaje es un `ErrorChispa` con `mensaje` (texto) y `linea` (entero, `0` si no aplica).
@@ -348,7 +363,7 @@ Evalúa la expresión y descarta el resultado. Con la forma `si` al final, solo 
 
 Comprueba, con seguridad:
 
-1. **Variables inexistentes** en lecturas y en destinos de asignación (incluido el detalle `Créala primero con "haz x = …"`).
+1. **Variables inexistentes** en lecturas y en destinos de asignación (incluido el detalle `Créala primero con "haz x = …"`). Con un resolvedor o un mapa de módulos en las opciones, los nombres exportados por `usar` cuentan como declarados y `exporta` exige que el nombre exista.
 2. **Cambios a fijos**: asignar a un nombre fijo visible y redefinir en el mismo ámbito un nombre fijo (incluidas `pi`, `tau`, `ancho`, `alto`, nativas y funciones declaradas).
 3. **`devuelve`** fuera de una función (las funciones anidadas entran en su propia función).
 4. **`rompe` y `sigue`** fuera de un bucle; una función dentro de un bucle no hereda el bucle.
@@ -362,7 +377,7 @@ El IDE y `chispa ejecutar` **deben** ejecutar el verificador antes de interpreta
 
 ## 10. Biblioteca estándar
 
-- Toda implementación **debe** ofrecer las funciones de `Chispa.NATIVAS` (53) y las constantes de `Chispa.CONSTANTES` (`pi`, `tau`, `ancho`, `alto`).
+- Toda implementación **debe** ofrecer las funciones de `Chispa.NATIVAS` (57) y las constantes de `Chispa.CONSTANTES` (`pi`, `tau`, `ancho`, `alto`).
 - La firma, los argumentos, el resultado y los errores de cada función están en [biblioteca.md](biblioteca.md).
 - Las funciones nativas son fijas en el ámbito global.
 - Convención de errores de argumentos: `"nombre" espera N argumento(s) y recibió M` o `"nombre": el argumento I debe ser un <tipo> (recibió <tipo>)`.
@@ -395,7 +410,7 @@ Consecuencias para quien programa:
 
 - Un bucle debe acercarse a su salida: cambia una variable, recorre una colección finita o usa `rompe`.
 - La recursión necesita un caso base y debe caber en 1200 llamadas.
-- La entrada no viene de teclado, archivos ni red. Llega por el código, por el `io` del anfitrión (por ejemplo, `t` en `animar`) o por la API de JavaScript que incrusta Chispa. Es una decisión de seguridad, no una limitación de cómputo.
+- La entrada no viene de teclado, archivos ni red. Llega por el código, por el `io` del anfitrión (por ejemplo, `t` en `animar`), por los módulos que el anfitrión decida resolver o por la API de JavaScript que incrusta Chispa. Es una decisión de seguridad, no una limitación de cómputo.
 
 ## 13. Diseño y ergonomía
 
@@ -403,7 +418,7 @@ Consecuencias para quien programa:
 
 1. **Se lee como español.** Palabras clave en español (`si`, `mientras`, `devuelve`), sin punto y coma y sin llaves de una sola línea. Los nombres admiten tildes y eñes.
 2. **Una sola forma para lo común.** `haz` crea variables, `fijo` constantes, `muestra` escribe y `error` lanza. Las listas usan `[ ]` y los diccionarios `diccionario()`; no hay dos sintaxis para lo mismo.
-3. **Pocas piezas, bien definidas.** 19 palabras clave, 7 tipos y una biblioteca plana, sin módulos ni importaciones.
+3. **Pocas piezas, bien definidas.** 21 palabras clave, 7 tipos, una biblioteca plana y módulos explícitos con `usar`/`exporta`.
 4. **Los errores son parte del lenguaje.** Todo fallo es un `ErrorChispa` con mensaje en español y línea. El mensaje dice qué falló y, cuando se puede, cómo arreglarlo.
 5. **Un solo origen para cada dato.** `PALABRAS_CLAVE`, `LITERALES`, `NATIVAS` y `CONSTANTES` alimentan al lexer, al verificador, al IDE y a las pruebas. No hay listas duplicadas que se desincronicen.
 6. **Sin sorpresas ocultas.** No hay conversión implícita entre texto y número, ni variables globales mágicas, ni herencia, ni claves convertidas en silencio. Lo que no está en esta especificación no ocurre.
@@ -431,6 +446,14 @@ Consecuencias para quien programa:
 | Sin entrada, archivos ni red | Seguro por defecto | La entrada viene del anfitrión |
 
 Estas decisiones y las alternativas descartadas están en [arquitectura.md](arquitectura.md). Un cambio de diseño debe respetar §11 y actualizar esta tabla, la especificación y el manual.
+
+## Apéndice B. Cambios de 1.1.0 a 1.2.0
+
+- **Léxico**: nuevas palabras clave `usar` y `exporta`.
+- **Sentencias**: `usar "ruta.chispa"` y `exporta nombre, …`; `para clave, valor en diccionario`; rango con paso `a..b..paso`.
+- **Biblioteca**: nuevas funciones `semilla(n)`, `ahora()`, `fecha([instante])` y `tiempo(anio, mes, dia, [hora, minuto, segundo])`; `aleatorio` usa el generador sembrado si se llamó a `semilla`.
+- **Verificador**: acepta opciones `{ modulos, resolverModulo, rutaArchivo }` para resolver `usar` y comprobar `exporta`.
+- **Núcleo**: la recursión que agota la pila de JavaScript se informa como `Demasiada recursión`.
 
 ## Apéndice A. Cambios de 1.0.0 a 1.1.0
 
