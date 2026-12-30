@@ -24,7 +24,7 @@ objeto io      imprimir / fondo / rect / … / animar / detener / ancho / alto
 
 El **núcleo** es un único archivo, `lang.js`, sin dependencias. Se carga como script clásico (navegador, `window.Chispa`) o con `require` (Node). Alrededor del núcleo hay tres consumidores:
 
-- `ide.js` + `index.html` + `chispa.css`: el IDE del navegador.
+- `app/ide.js` + `app/index.html` + `app/chispa.css`: el IDE del navegador.
 - `bin/chispa.js`: la herramienta de línea de comandos.
 - Tus propios programas usando la [API](api.md).
 
@@ -32,11 +32,12 @@ El **núcleo** es un único archivo, `lang.js`, sin dependencias. Se carga como 
 
 | Archivo | Responsabilidad |
 |---|---|
-| `lang.js` | Léxico, sintaxis, valores, entornos, intérprete, biblioteca estándar y verificador. |
-| `ide.js` | Editor, resaltado de sintaxis, consola, lienzo 2D (`io`), bucle de animación, guía de bolsillo y comprobación antes de ejecutar. |
-| `index.html` | Estructura del IDE y guía de bolsillo. |
-| `chispa.css` | Estilos del IDE (tema oscuro, diseño adaptable, barra de desplazamiento fina). |
-| `ejemplos.js` | Galería de ejemplos que muestra el IDE (`window.EJEMPLOS`). |
+| `lang.js` | Léxico, sintaxis, valores, entornos, intérprete, biblioteca estándar y verificador. Compartido por el IDE, la CLI y las pruebas. |
+| `app/` | IDE del navegador: `index.html`, `ide.js`, `chispa.css` y `ejemplos.js`. Se puede abrir `app/index.html` desde el disco; carga `../lang.js`. El sitio copia estos archivos a `web/public/ide/` y ajusta la ruta de `lang.js`. |
+| `app/ide.js` | Editor, resaltado de sintaxis, consola, lienzo 2D (`io`), bucle de animación, guía de bolsillo y comprobación antes de ejecutar. |
+| `app/index.html` | Estructura del IDE y guía de bolsillo. |
+| `app/chispa.css` | Estilos del IDE (tema oscuro, diseño adaptable, barra de desplazamiento fina). |
+| `app/ejemplos.js` | Galería de ejemplos que muestra el IDE (`window.EJEMPLOS`). |
 | `ejemplos/*.chispa` | Programas sueltos para la CLI, revisados y ejecutados en las pruebas. |
 | `bin/chispa.js` | Órdenes `ejecutar`, `verificar`, `repl`, `version` y `ayuda`. También exporta `principal` e `ioConsola`. |
 | `pruebas.js` | Pruebas unitarias del núcleo con un `io` de mentira que registra dibujos. |
@@ -98,7 +99,7 @@ Está dividido en secciones numeradas:
 
 ## El IDE
 
-`ide.js` es un único archivo con estas piezas:
+`app/ide.js` es un único archivo con estas piezas:
 
 - **Resaltado**: un `<textarea>` transparente sobre un `<pre><code>` con el mismo texto. `resaltar()` tokeniza con una expresión regular y envuelve cada token en un `<span>` con clase (`tk-kw`, `tk-cad`, `tk-num`, `tk-lit`, `tk-bib`, `tk-com`, `tk-op`). Las listas de palabras clave, literales, nativas y constantes se toman de `Chispa.*`; no se duplican.
 - **Editor**: `Tab` inserta dos espacios; `Enter` copia la sangría y añade dos espacios tras `{`; `Ctrl + Enter` ejecuta; `Esc` cierra la guía.
@@ -164,7 +165,7 @@ Los principios del lenguaje y los costes aceptados están en [especificacion.md]
 | Verificador conservador incluido en `lang.js` | Análisis de tipos completo o linter externo | Detecta los errores más frecuentes sin falsos positivos y sin herramientas extra. |
 | Sitio con Astro + Starlight | Seguir con el generador propio sin dependencias | Portada promocional, búsqueda en la documentación y navegación listas para usar; el núcleo sigue sin dependencias. |
 | Documentación e IDE sincronizados al construir | Duplicar los Markdown y el IDE en `web/` | Una sola fuente de verdad; lo generado está en `.gitignore`. |
-| Listas de palabras clave y nativas exportadas | Duplicarlas en `ide.js` | Un solo lugar que mantener; el resaltado y el verificador no pueden quedarse desincronizados. |
+| Listas de palabras clave y nativas exportadas | Duplicarlas en `app/ide.js` | Un solo lugar que mantener; el resaltado y el verificador no pueden quedarse desincronizados. |
 | Cero dependencias | Analizador, framework de pruebas o linter de terceros | Se instala y se entiende en segundos; las pruebas usan Node puro y `spawnSync`. |
 | `private: true` en `package.json` | Publicar en npm | Evita publicaciones accidentales mientras el lenguaje madura. |
 

@@ -68,9 +68,12 @@ probar('copia el IDE y cambia los marcadores por los enlaces del sitio', () => {
   incluye(html, 'href="/"');
   incluye(html, 'Volver a la web');
   incluye(html, 'id="lienzo"');
+  incluye(html, '<script src="lang.js"></script>');
+  noIncluye(html, '../lang.js');
   noIncluye(html, 'sitio:documentacion');
   noIncluye(html, 'sitio:inicio');
-  const esperado = leer('index.html')
+  const esperado = leer('app/index.html')
+    .replace('<script src="../lang.js"></script>', '<script src="lang.js"></script>')
     .replace(/<!-- sitio:inicio -->/, '<a class="boton boton-fantasma" href="/">← Volver a la web</a>')
     .replace(/<!-- sitio:documentacion -->/, '<a class="boton boton-fantasma" href="../docs/">Documentación</a>')
     .replace('<title>Chispa ✦ un lenguaje de programación hecho a mano</title>', '<title>IDE · Chispa ✦</title>');
@@ -123,10 +126,10 @@ probar('la raíz construye dist/ para Cloudflare Pages', () => {
 });
 
 probar('el desplazamiento del editor llega a la capa resaltada y al margen de números', () => {
-  const html = leer('index.html');
+  const html = leer('app/index.html');
   incluye(html, '<pre class="resaltado" id="resaltado"');
   noIncluye(html, '<code id="resaltado">');
-  const codigo = leer('ide.js');
+  const codigo = leer('app/ide.js');
   incluye(codigo, "const resaltado = $('resaltado');");
   incluye(codigo, 'resaltado.scrollTop = editor.scrollTop;');
   incluye(codigo, 'resaltado.scrollLeft = editor.scrollLeft;');
@@ -134,13 +137,22 @@ probar('el desplazamiento del editor llega a la capa resaltada y al margen de n�
 });
 
 probar('el IDE marca la línea con error y muestra avisos', () => {
-  const html = leer('index.html');
+  const html = leer('app/index.html');
   incluye(html, 'id="marcaError"');
-  const codigo = leer('ide.js');
+  const codigo = leer('app/ide.js');
   incluye(codigo, 'function marcarError(linea)');
   incluye(codigo, 'Chispa.revisar(codigo)');
   incluye(codigo, "'aviso'");
-  incluye(leer('chispa.css'), '.marca-error');
+  incluye(leer('app/chispa.css'), '.marca-error');
+});
+
+probar('el IDE vive en app/ y el núcleo sigue en la raíz', () => {
+  for (const f of ['index.html', 'ide.js', 'chispa.css', 'ejemplos.js']) {
+    if (!fs.existsSync(path.join(RAIZ, 'app', f))) throw new Error('falta app/' + f);
+    if (fs.existsSync(path.join(RAIZ, f))) throw new Error('sobra ' + f + ' en la raíz');
+  }
+  if (!fs.existsSync(path.join(RAIZ, 'lang.js'))) throw new Error('falta lang.js en la raíz');
+  incluye(leer('app/index.html'), '<script src="../lang.js"></script>');
 });
 
 probar('no versiona lo generado por la sincronización', () => {

@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico. Los hitos siguen la numeración de `camiicode/camiicoderules`.
 
+## [Sin publicar]
+
+### Cambiado
+
+- El IDE del navegador se organiza en `app/` (`index.html`, `ide.js`, `chispa.css` y `ejemplos.js`). Para abrirlo desde el disco usa `app/index.html`. `lang.js` sigue en la raíz como núcleo compartido por el IDE, la CLI y las pruebas.
+- El sitio copia el IDE desde `app/` y `lang.js` desde la raíz; en la copia publicada ajusta `../lang.js` a `lang.js`.
+
 ## [1.3.0] — 2026-12-30 — `MILESTONE-1.3.0`
 
 ### Añadido

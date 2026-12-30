@@ -47,6 +47,7 @@ Mantener el criterio de funciones nativas con firma, documentación y pruebas:
 
 - Autocompletado mínimo con `PALABRAS_CLAVE`, `NATIVAS` y las variables globales del intérprete.
 - Compartir un programa por URL: codificar el código en el hash (`#codigo=…`), sin backend.
+- Exportar e importar el programa actual en el IDE: descargar el código como archivo `.chispa` y abrir uno desde el disco, sin backend. Útil para docentes y estudiantes, junto con compartir por URL.
 - Publicación del paquete en npm (dejar de ser `private`) cuando la API del núcleo esté estable.
 - Galería de fragmentos de la comunidad: ver la evaluación más abajo.
 
